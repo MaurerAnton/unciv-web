@@ -81,6 +81,15 @@ std::unordered_set<const unciv::TileInfo*> visibleTiles() {
     return seen;
 }
 
+// What has been seen stays seen. Upstream marks tiles explored as it draws them,
+// which here means whoever asks the way the world looks; without it every tile
+// would begin black, even the one our settler is standing on.
+void updateExplored() {
+    if (!g_tileMap) return;
+    for (unciv::TileInfo* tile : g_tileMap->getTilesViewableTo(unciv::kPlayerOwner))
+        if (tile) tile->explored = true;
+}
+
 nlohmann::json statsJson(const unciv::CivStats& stats, bool rounded = false) {
     nlohmann::json j;
     auto put = [&](const char* name, float value) {
@@ -230,7 +239,11 @@ nlohmann::json stateJson() {
     j["greatPeople"]["pointsForNext"] = g_civ->greatPeople.pointsForNextGreatPerson;
 
     nlohmann::json tech;
-    tech["current"] = g_civ->Tech.CurrentTechnology();
+    // The name upstream keeps in its files, and the same name as the player
+    // reads it. Whoever is watching needs the second; choosing a technology
+    // answers to the first.
+    tech["current"] = spoken(g_civ->Tech.CurrentTechnology());
+    tech["currentType"] = g_civ->Tech.CurrentTechnology();
     tech["researched"] = g_civ->Tech.TechsResearched;
     tech["turns"] = g_civ->Tech.CurrentTechnology().empty()
                         ? 0
@@ -336,6 +349,7 @@ WEBAPI_EXPORT const char* unciv_new_game(int seed) {
     g_tileMap->placeUnitNearTile(start, "Warrior");
     for (int i = 0; i < 5; ++i) g_tileMap->placeBarbarianUnit();
 
+    updateExplored();
     g_game = std::make_unique<unciv::game::UnCivGame>();
     g_game->civInfo = g_civ.get();
     unciv::game::UnCivGame::Current = g_game.get();
@@ -346,6 +360,7 @@ WEBAPI_EXPORT const char* unciv_state() { return g_answerFor(stateJson().dump())
 
 WEBAPI_EXPORT void unciv_next_turn() {
     if (g_civ) g_civ->NextTurn();
+    updateExplored();
 }
 
 // Everything the player may choose between in one city: the buildings and the
@@ -404,14 +419,18 @@ WEBAPI_EXPORT int unciv_move_unit(int unitId, int x, int y) {
     unciv::TileInfo* next = unit->headTowards(g_tileMap.get(), here, unciv::Vector2((float)x, (float)y));
     if (!next || next == here) return 0;
     if (!g_tileMap->unitMayEnter(unit, next)) return 0;
-    return g_tileMap->moveUnitToTile(unit, next, unit->movementCostTo(next)) ? 1 : 0;
+    if (!g_tileMap->moveUnitToTile(unit, next, unit->movementCostTo(next))) return 0;
+    updateExplored();
+    return 1;
 }
 
 WEBAPI_EXPORT int unciv_do_action(int unitId, const char* actionName) {
     unciv::Unit* unit = findUnit(unitId);
     unciv::TileInfo* here = tileOf(unit);
     if (!unit || !here || !g_civ || !actionName) return 0;
-    return unit->doUnitAction(here, g_civ.get(), actionName) ? 1 : 0;
+    if (!unit->doUnitAction(here, g_civ.get(), actionName)) return 0;
+    updateExplored();
+    return 1;
 }
 
 // Who this man could fall on this turn: anybody whose owner is somebody else's
@@ -448,6 +467,7 @@ WEBAPI_EXPORT int unciv_attack(int attackerId, int defenderId) {
     unciv::Unit* defender = findUnit(defenderId);
     if (!attacker || !defender || !g_tileMap || attacker->owner == defender->owner) return 0;
     unciv::Battle::attack(attacker, defender, g_tileMap.get());
+    updateExplored();
     return 1;
 }
 
@@ -554,6 +574,8 @@ WEBAPI_EXPORT const char* unciv_load(const char* save) {
     std::unique_ptr<unciv::CivilizationInfo> civ = unciv::CivilizationInfo::fromJson(j);
     g_civ = std::move(civ);
     g_tileMap.reset(g_civ->tileMap);
+    if (g_game) g_game->civInfo = g_civ.get();
+    updateExplored();
     return g_answerFor(stateJson().dump());
 }
 

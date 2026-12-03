@@ -528,7 +528,7 @@ function renderTilePanel(tile) {
     for (const unit of standing) {
       html += `<button class="item" data-unit="${unit.id}">
         <span class="name">${escapeHtml(unit.name)}</span>
-        <span class="cost">${unit.owner} · ${unit.health} hp · ${round1(unit.movesLeft)} moves</span>
+        <span class="cost">${unit.mine ? "ours" : "somebody else's"} · ${unit.health} hp · ${round1(unit.movesLeft)} moves</span>
       </button>`;
     }
     html += `</div>`;
