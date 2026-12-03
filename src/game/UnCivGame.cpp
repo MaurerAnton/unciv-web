@@ -65,6 +65,10 @@ void UnCivGame::startNewGame() {
         // barbarians are abroad from the first turn, and a scout cannot hold a
         // field against them.
         civInfo->tileMap->placeUnitNearTile(start, "Warrior");
+        // 4bc598dcd: and a scout goes out besides him - the warrior is not to
+        // hold the field alone against the barbarians, for there is now ground
+        // to look for, and looking for it is what a scout is for.
+        civInfo->tileMap->placeUnitNearTile(start, "Scout");
         // 541c73a9a: the barbarians themselves (upstream GameInfo.placeBarbarianUnit
         // five times over when the game is started).
         for (int i = 0; i < 5; ++i) civInfo->tileMap->placeBarbarianUnit();

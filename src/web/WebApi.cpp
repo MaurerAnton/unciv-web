@@ -347,6 +347,8 @@ WEBAPI_EXPORT const char* unciv_new_game(int seed) {
     if (!starts.empty()) start = unciv::Vector2((float)starts[0]->x, (float)starts[0]->y);
     g_tileMap->placeUnitNearTile(start, "Settler");
     g_tileMap->placeUnitNearTile(start, "Warrior");
+    // 4bc598dcd: and a scout besides him, for there is ground to look for.
+    g_tileMap->placeUnitNearTile(start, "Scout");
     for (int i = 0; i < 5; ++i) g_tileMap->placeBarbarianUnit();
 
     updateExplored();

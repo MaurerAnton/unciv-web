@@ -189,6 +189,9 @@ public:
     // walks towards it and only starts working once it stands there, so nothing
     // is finished the same turn it was begun.
     void doAutomatedAction(TileInfo* tile);
+    // 4bc598dcd: and a scout sent to look for unseen ground walks a step towards
+    // it, whichever it is he has not seen (see automatedExplore in Unit.cpp).
+    void automatedExplore(TileInfo* tile);
     // b6d235a4d: the best tile around, weighed by how much it matters to us -
     // land we own and work first, resources next, then whatever neighbours us.
     int getPriority(TileInfo* tile) const;

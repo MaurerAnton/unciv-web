@@ -100,6 +100,9 @@ void Unit::doPreTurnAction(TileInfo* tile) {
     }
 
     if (action == "automation") doAutomatedAction(tile);
+    // 4bc598dcd: a scout sent out to look for ground nobody has seen keeps at
+    // it, one step each turn, until he is told to stop.
+    if (action == "exploration") automatedExplore(tile);
     // 3f20e9b82: the improvement itself only moves on while a worker stands on
     // the tile - see doPostTurnAction below.
 }
@@ -245,6 +248,31 @@ TileInfo* Unit::findTileToWork(TileInfo* currentTile) {
     return selectedTile;
 }
 
+// 4bc598dcd: what ground there is left to see. Upstream walks out a ring at a
+// time - ten of them - and sends the scout towards whichever unseen tile in the
+// first ring that has one may be walked to.
+void Unit::automatedExplore(TileInfo* tile) {
+    if (!tile || !tile->civInfo || !tile->civInfo->tileMap) return;
+    TileMap* map = tile->civInfo->tileMap;
+    const Vector2 here((float)tile->x, (float)tile->y);
+    for (int distance = 1; distance <= 10; ++distance) {
+        std::vector<TileInfo*> unseen;
+        for (TileInfo* ring : map->getTilesAtDistance(here, distance)) {
+            if (!ring || ring->explored) continue;
+            if (!map->unitMayEnter(this, ring)) continue;
+            unseen.push_back(ring);
+        }
+        if (unseen.empty()) continue;
+        // One step towards it is all this turn holds.
+        TileInfo* chosen = unseen[std::rand() % (int)unseen.size()];
+        headTowards(tile, Vector2((float)chosen->x, (float)chosen->y));
+        return;
+    }
+    // Nothing left unseen within ten tiles - the scout has looked everywhere he
+    // was sent to look, and stops rather than walk about for ever.
+    action.clear();
+}
+
 // 4e699f917: upstream gathers everything a unit decides on its own - fighting,
 // wandering, working a tile - into automation classes of their own. The port has
 // no such package: what a unit does by itself stays with the unit.
@@ -317,6 +345,13 @@ std::vector<UnitAction> Unit::getUnitActions(TileInfo* tile, CivilizationInfo* c
     // sleep - one that has walked all he can has nothing left to rest from.
     else if (!fortified) actions.push_back({"Sleep", movesLeft > 0});
 
+    // 4bc598dcd: a scout may be sent to find ground nobody has seen, and he keeps
+    // going until he is told to stop - a player who has seen enough says so.
+    if (NameEquals(unitName, "Scout")) {
+        if (action == "exploration") actions.push_back({"Stop exploration", true});
+        else actions.push_back({"Explore", movesLeft > 0});
+    }
+
     if (NameEquals(unitName, "Worker")) {
         // The improvement itself is chosen by whoever asks the player; there is
         // nothing to offer when nothing here can be improved.
@@ -387,6 +422,17 @@ bool Unit::doUnitAction(TileInfo* tile, CivilizationInfo* civInfo, const std::st
         return true;
     }
     if (actionName == "Wake up") {
+        action.clear();
+        return true;
+    }
+    // 4bc598dcd: exploration is given as an order and carried out at once, so
+    // that the scout is on his way before the turn is over.
+    if (actionName == "Explore") {
+        action = "exploration";
+        automatedExplore(tile);
+        return true;
+    }
+    if (actionName == "Stop exploration") {
         action.clear();
         return true;
     }

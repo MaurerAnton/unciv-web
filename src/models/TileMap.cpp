@@ -385,6 +385,10 @@ bool TileMap::moveUnitToTile(Unit* unit, TileInfo* destination, float movementCo
 bool TileMap::unitMayEnter(const Unit* unit, const TileInfo* tile) const {
     if (!unit || !tile) return false;
     if (!tile->unitIds.empty()) return false;
+    // 9c8e173f4: no unit walks on water. Upstream asks whether the ground is of
+    // the water kind and whether the unit is one of those that go on land - and
+    // every unit there is, is. Ships and the ability to carry them come later.
+    if (tile->isWater()) return false;
     if (!tile->IsCityCenter() || tile->owner.empty()) return true;
     // Barbarians hold no ground of their own, so every city is somebody else's.
     if (unit->owner == kBarbarianOwner) return false;
