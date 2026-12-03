@@ -308,6 +308,15 @@ std::vector<UnitAction> Unit::getUnitActions(TileInfo* tile, CivilizationInfo* c
     if (action.rfind("moveTo ", 0) == 0) actions.push_back({"Stop movement", true});
     else actions.push_back({"Move unit", true});
 
+    // c1e6c8e89: a unit that cannot dig in may still be told to sleep - it then
+    // gets up to nothing at all until it is woken. Upstream offers it only to
+    // those who get no "Fortify" to begin with; nothing in the port digs in yet,
+    // so every unit that is not already resting may be put to sleep.
+    if (action == "sleep") actions.push_back({"Wake up", true});
+    // c1e6c8e89: and only a unit that still has his legs under him may be sent to
+    // sleep - one that has walked all he can has nothing left to rest from.
+    else if (!fortified) actions.push_back({"Sleep", movesLeft > 0});
+
     if (NameEquals(unitName, "Worker")) {
         // The improvement itself is chosen by whoever asks the player; there is
         // nothing to offer when nothing here can be improved.
@@ -367,6 +376,17 @@ bool Unit::doUnitAction(TileInfo* tile, CivilizationInfo* civInfo, const std::st
     // eadf7b01d: a unit already out of movement can still be told to give up on
     // the walk it was sent on.
     if (actionName == "Stop movement") {
+        action.clear();
+        return true;
+    }
+    // c1e6c8e89: sleep is an order like any other - it keeps a unit from being
+    // picked when something wants doing, and a sleeping unit is woken rather
+    // than given another order.
+    if (actionName == "Sleep") {
+        action = "sleep";
+        return true;
+    }
+    if (actionName == "Wake up") {
         action.clear();
         return true;
     }

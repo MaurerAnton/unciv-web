@@ -644,7 +644,10 @@ void CivilizationInfo::NextTurn() {
 
 bool CivilizationInfo::canFoundCityAt(Vector2 location) const {
     if (!tileMap) return true;
-    for (const TileInfo* tile : tileMap->getTilesInDistance(location, 2)) {
+    // d7a08cfc0: two cities may not stand as close together as they used to -
+    // no other city centre within three tiles, rather than within two, so that
+    // the fields the new city works are not all the old city's already.
+    for (const TileInfo* tile : tileMap->getTilesInDistance(location, 3)) {
         if (tile->IsCityCenter()) return false;
     }
     return true;
@@ -774,6 +777,10 @@ int CivilizationInfo::GetHappinessForNextTurn() const {
             happinessBreakdown[source] += amount;
     }
     // Every social policy makes the people a little happier (f7e7506b7).
+    // d7a08cfc0: and it is happiness *on top of* whatever the policies already
+    // gave the cities below - upstream's Eiffel Tower used to wipe that entry
+    // out and put its own count in its place, so a city with happy policies lost
+    // them the moment the tower went up. Here one is added to the other.
     if (HasBuildingUnique("Provides 1 happiness per social policy")) {
         happiness += GetNumberOfPolicies();
         happinessBreakdown["Policies"] += (float)GetNumberOfPolicies();

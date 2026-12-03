@@ -136,6 +136,11 @@ bool GameBasics::loadFromDirectory(const std::string& path) {
         building->freeTechs = data.freeTechs;
         building->newTileCostReduction = data.newTileCostReduction;
         building->unique = data.unique;
+        // 17e440d55 and bd4e358bd gave every building an icon of its own, so that
+        // a player knows a granary by its picture; e71d40140 went on to put a
+        // wonder's own words back in the tech screen where they had been lost.
+        // The port draws no pictures and reads its buildings by name, so the
+        // icons these commits added travel with them unseen.
         // fe31e4121: men come out of some cities readier than others.
         building->xpForNewUnits = data.xpForNewUnits;
         // 5fa9ad064: and some cities are harder to take than others.
@@ -240,6 +245,9 @@ bool GameBasics::loadFromDirectory(const std::string& path) {
 
     // c6ebb733a: which civilization has which leaders, and which names it gives
     // its cities.
+    // 056a42837: every civilization was given a second colour besides the first,
+    // and units, cities and the little map were drawn in both. The port knows a
+    // civilization by its name alone and draws nothing, so the colours wait.
     civilizations = db.civilizations;
     leaders = db.leaders;
     civilizationCities = db.civilizationCities;
