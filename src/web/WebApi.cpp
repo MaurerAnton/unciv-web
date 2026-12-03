@@ -25,6 +25,7 @@
 #endif
 
 #include "data/Database.hpp"
+#include "game/UnCivGame.hpp"
 #include "models/Battle.hpp"
 #include "models/Building.hpp"
 #include "models/CityBuildings.hpp"
@@ -44,6 +45,10 @@ namespace {
 // reach through, so the map and the civilization simply live here.
 std::unique_ptr<unciv::TileMap> g_tileMap;
 std::unique_ptr<unciv::CivilizationInfo> g_civ;
+// Upstream the model layer asks CivilizationInfo.current() for whoever the
+// policies belong to; the port answers that through UnCivGame::Current, so the
+// game is put there too (WebGame.cpp supplies just enough of it to hold one).
+std::unique_ptr<unciv::game::UnCivGame> g_game;
 
 // Answers have to outlive the call that made them, and whoever asked gets a
 // pointer rather than a copy, so each kind keeps its own string.
@@ -330,6 +335,10 @@ WEBAPI_EXPORT const char* unciv_new_game(int seed) {
     g_tileMap->placeUnitNearTile(start, "Settler");
     g_tileMap->placeUnitNearTile(start, "Warrior");
     for (int i = 0; i < 5; ++i) g_tileMap->placeBarbarianUnit();
+
+    g_game = std::make_unique<unciv::game::UnCivGame>();
+    g_game->civInfo = g_civ.get();
+    unciv::game::UnCivGame::Current = g_game.get();
     return g_answerFor(stateJson().dump());
 }
 
