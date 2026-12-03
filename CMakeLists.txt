@@ -11,14 +11,55 @@ endif()
 
 option(BUILD_TESTS "Build tests" OFF)
 option(USE_SDL2 "Use SDL2 for rendering" ON)
+# The browser target: set by emcmake (or by hand), see the end of this file.
+option(UNCIV_WASM "Build the browser target (Emscripten)" ${EMSCRIPTEN})
 
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(JSON nlohmann_json REQUIRED)
+if(NOT UNCIV_WASM)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(JSON nlohmann_json REQUIRED)
 
-if(USE_SDL2)
-    pkg_check_modules(SDL2 sdl2 REQUIRED)
-    pkg_check_modules(SDL2_IMAGE SDL2_image REQUIRED)
-    pkg_check_modules(SDL2_TTF SDL2_ttf REQUIRED)
+    if(USE_SDL2)
+        pkg_check_modules(SDL2 sdl2 REQUIRED)
+        pkg_check_modules(SDL2_IMAGE SDL2_image REQUIRED)
+        pkg_check_modules(SDL2_TTF SDL2_ttf REQUIRED)
+    endif()
+
+    add_subdirectory(src)
+else()
+    #
+    # The game in a browser.
+    #
+    #   emcmake cmake -S . -B build-web -DUNCIV_WASM=ON
+    #   cmake --build build-web
+    #
+    # Everything the port has is taken except src/render (which draws with SDL2
+    # and is not ported far enough to draw anything yet anyway); src/web/WebApi.cpp
+    # drives the model layer instead and hands json to the page in web/. Where the
+    # port's own build keeps a list of its files, this one asks for them, so
+    # whatever is added to the port lands in the browser build as well.
+    #
+    # nlohmann/json comes with the repository (third_party/), since there is
+    # nothing to look it up with where emscripten keeps its own headers.
+    include_directories(${CMAKE_CURRENT_SOURCE_DIR}/third_party)
+
+    file(GLOB UNCIV_WEB_SOURCES
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/core/*.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/data/*.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/models/*.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/web/*.cpp)
+
+    add_executable(unciv_web ${UNCIV_WEB_SOURCES})
+    target_compile_options(unciv_web PRIVATE -O2)
+    set_target_properties(unciv_web PROPERTIES OUTPUT_NAME unciv SUFFIX ".js")
+
+    # What the page may call, and how the game's own json data reaches it.
+    target_link_options(unciv_web PRIVATE
+        "SHELL:-sEXPORTED_FUNCTIONS=_unciv_new_game,_unciv_state,_unciv_next_turn,_unciv_constructions,_unciv_set_production,_unciv_buy,_unciv_move_unit,_unciv_do_action,_unciv_attack_targets,_unciv_attack,_unciv_techs,_unciv_choose_tech,_unciv_policies,_unciv_adopt_policy,_unciv_difficulties,_unciv_set_difficulty,_unciv_city,_unciv_save,_unciv_load,_malloc,_free"
+        "SHELL:-sEXPORTED_RUNTIME_METHODS=cwrap,ccall,UTF8ToString,lengthBytesUTF8,stringToUTF8"
+        "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/data/jsons@data/jsons"
+        "SHELL:-sALLOW_MEMORY_GROWTH=1"
+        "SHELL:-sMODULARIZE=1"
+        "SHELL:-sEXPORT_NAME=UncivModule"
+        "SHELL:-sENVIRONMENT=web"
+        "SHELL:-sEXIT_RUNTIME=0")
 endif()
-
-add_subdirectory(src)

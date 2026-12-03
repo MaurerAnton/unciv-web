@@ -1,0 +1,63 @@
+name: pages
+
+# Builds the game for the browser and puts it on GitHub Pages, so that the page
+# always answers one question: how much of the port can be played today.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install emscripten
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.61
+
+      - name: Configure
+        run: emcmake cmake -S . -B build-web -DUNCIV_WASM=ON -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build-web -j 2
+
+      - name: Put the page together
+        run: |
+          mkdir -p site
+          cp web/index.html web/main.js web/style.css site/
+          cp build-web/unciv.js build-web/unciv.wasm site/
+          # the game's own json (Terrains.json and friends) rides along as the
+          # preloaded data file
+          cp build-web/unciv.data site/ 2>/dev/null || true
+          touch site/.nojekyll
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unciv &mdash; C++ port in the browser</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header id="topbar">
+  <span class="brand">Unciv <small>C++ port</small></span>
+  <span class="stat" id="stat-turn" title="Turn">Turn &mdash;</span>
+  <span class="stat" id="stat-year" title="Year">&mdash;</span>
+  <span class="stat gold" id="stat-gold" title="Gold">&#9679; 0</span>
+  <span class="stat science" id="stat-science" title="Science per turn">&#9650; 0</span>
+  <span class="stat culture" id="stat-culture" title="Culture per turn / needed for the next policy">&#9834; 0</span>
+  <span class="stat happiness" id="stat-happiness" title="Happiness">&#9786; 0</span>
+  <span class="stat tech" id="stat-tech" title="Being researched">Researching: &mdash;</span>
+  <span class="spacer"></span>
+  <select id="difficulty" title="Difficulty"></select>
+  <button id="btn-new">New game</button>
+  <button id="btn-next" class="primary">Next turn &rsaquo;</button>
+  <button id="btn-save">Save</button>
+  <button id="btn-load">Load</button>
+</header>
+
+<main>
+  <section id="board">
+    <canvas id="map"></canvas>
+    <div id="hint" class="hint">Click a unit to wake it, then click where it should go.</div>
+    <div id="unitbar" class="unitbar"></div>
+  </section>
+
+  <aside id="side">
+    <nav id="tabs">
+      <button data-tab="tile" class="active">Tile</button>
+      <button data-tab="city">City</button>
+      <button data-tab="tech">Tech</button>
+      <button data-tab="policies">Policies</button>
+      <button data-tab="log">Log</button>
+    </nav>
+    <div id="panels">
+      <div class="panel active" data-panel="tile"><div id="tile-info" class="scroll"></div></div>
+      <div class="panel" data-panel="city"><div id="city-info" class="scroll"></div></div>
+      <div class="panel" data-panel="tech"><div id="tech-info" class="scroll"></div></div>
+      <div class="panel" data-panel="policies"><div id="policy-info" class="scroll"></div></div>
+      <div class="panel" data-panel="log"><div id="log-info" class="scroll"></div></div>
+    </div>
+  </aside>
+</main>
+
+<div id="loading" class="loading">Building the world&hellip;</div>
+
+<script src="unciv.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
