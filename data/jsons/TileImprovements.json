@@ -358,5 +358,45 @@
     "Time": 5,
     "Maintenance": 0,
     "Abilities": ["WATER_IMPROVEMENT"]
+  },
+  {
+    "Type": "IMPROVEMENT_ANCIENT_RUINS",
+    "Description": "TXT_KEY_IMPROVEMENT_ANCIENT_RUINS",
+    "Civilopedia": "TXT_KEY_IMPROVEMENT_ANCIENT_RUINS_PEDIA",
+    "Yield": {
+      "Food": 0,
+      "Production": 0,
+      "Gold": 0,
+      "Science": 0,
+      "Culture": 0,
+      "Faith": 0
+    },
+    "Terrains": [],
+    "Features": [],
+    "Resources": [],
+    "Tech": "",
+    "Time": 0,
+    "Maintenance": 0,
+    "Abilities": []
+  },
+  {
+    "Type": "IMPROVEMENT_CITY_RUINS",
+    "Description": "TXT_KEY_IMPROVEMENT_CITY_RUINS",
+    "Civilopedia": "TXT_KEY_IMPROVEMENT_CITY_RUINS_PEDIA",
+    "Yield": {
+      "Food": 0,
+      "Production": 0,
+      "Gold": 0,
+      "Science": 0,
+      "Culture": 0,
+      "Faith": 0
+    },
+    "Terrains": [],
+    "Features": [],
+    "Resources": [],
+    "Tech": "",
+    "Time": 0,
+    "Maintenance": 0,
+    "Abilities": []
   }
 ]

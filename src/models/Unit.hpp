@@ -69,6 +69,11 @@ struct BattlePreview {
 constexpr int kPlayerOwner = 0;
 constexpr int kBarbarianOwner = 1;
 
+// 895331e3f: the remains of whoever came before lie on the ground rather than in
+// anything anybody built, so TileImprovements.json carries them like any other
+// improvement - under this name.
+constexpr const char* kAncientRuinsImprovement = "IMPROVEMENT_ANCIENT_RUINS";
+
 // Unit model - matches original project's Unit class
 class Unit : public ICivilopedia, public IConstruction {
 public:
@@ -192,6 +197,14 @@ public:
     // 4bc598dcd: and a scout sent to look for unseen ground walks a step towards
     // it, whichever it is he has not seen (see automatedExplore in Unit.cpp).
     void automatedExplore(TileInfo* tile);
+    // 895331e3f: whatever is left in the ruins a unit walks onto is taken there
+    // and then, one thing out of the five it might be, and the ground is left
+    // bare (see takeAncientRuins in Unit.cpp).
+    void takeAncientRuins(TileInfo* tile);
+    // 895331e3f: ruins are worth going out of the way for - a unit left to its
+    // own devices walks at any within reach before whatever else it had in mind.
+    // Says whether it set off, which is also whether the walk may be over.
+    bool tryGoToRuin(TileInfo* tile);
     // b6d235a4d: the best tile around, weighed by how much it matters to us -
     // land we own and work first, resources next, then whatever neighbours us.
     int getPriority(TileInfo* tile) const;

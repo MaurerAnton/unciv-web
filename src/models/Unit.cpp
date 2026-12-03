@@ -168,6 +168,10 @@ TileInfo* Unit::headTowards(TileMap* tileMap, TileInfo* here, Vector2 destinatio
     }
     if (!chosen) return nullptr;
     if (!tileMap->moveUnitToTile(this, chosen, movementCostTo(chosen))) return nullptr;
+    // 895331e3f: coming onto the tile is what opens the ruins lying there, if
+    // there are any - the unit takes what is inside and moves no further that
+    // step for it.
+    takeAncientRuins(chosen);
     return chosen;
 }
 
@@ -248,12 +252,104 @@ TileInfo* Unit::findTileToWork(TileInfo* currentTile) {
     return selectedTile;
 }
 
+// 895331e3f: whoever comes upon the ruins of those who were here before takes
+// what is left of them, and leaves bare ground behind. What there is to find is
+// one of five things, and only what there can be is offered: folk who join one
+// of our cities (there has to be a city), a technology nobody has to work out
+// again (there has to be one left to learn), a man who throws in his lot with
+// us, the ways of fighting the tribes knew (a soldier only), or a hoard of gold.
+// Upstream hands the ruins over wherever a unit's tile is set, which catches
+// units put onto the map rather than walking there - the starting party, a great
+// person appearing. Here only a unit that steps onto the tile opens them.
+void Unit::takeAncientRuins(TileInfo* tile) {
+    if (!tile || tile->improvement != kAncientRuinsImprovement) return;
+    // Barbarians keep nothing: no cities, no research, no treasury.
+    if (owner == kBarbarianOwner) return;
+    CivilizationInfo* civInfo = tile->civInfo;
+    if (!civInfo) return;
+    tile->improvement = "IMPROVEMENT_NONE";
+
+    const std::vector<std::string> joinable = {"Settler", "Worker", "Warrior"};
+    const std::vector<int> treasures = {25, 60, 100};
+    std::vector<std::string> researchableTechs;
+    for (const auto& [techName, technology] : GameBasics::instance().technologies)
+        if (technology && civInfo->Tech.CanBeResearched(techName))
+            researchableTechs.push_back(techName);
+
+    std::vector<std::function<void()>> found;
+    if (!civInfo->Cities.empty())
+        found.push_back([&]() {
+            CityInfo* city = civInfo->Cities[std::rand() % civInfo->Cities.size()].get();
+            if (!city) return;
+            city->population++;
+            // Whoever joined is put to work like any new citizen.
+            city->AutoAssignWorker();
+            civInfo->addNotification("We have found survivors in the ruins - population added to ["
+                                     + city->Name + "]", city->cityLocation);
+        });
+    if (!researchableTechs.empty())
+        found.push_back([&]() {
+            const std::string lost = researchableTechs[std::rand() % researchableTechs.size()];
+            civInfo->Tech.AddTechnology(lost);
+            civInfo->addNotification("We have discovered the lost technology of ["
+                                     + DisplayName(lost) + "] in the ruins!");
+        });
+    found.push_back([&]() {
+        const std::string who = joinable[std::rand() % joinable.size()];
+        if (civInfo->tileMap)
+            civInfo->tileMap->placeUnitNearTile(Vector2((float)tile->x, (float)tile->y), who, owner);
+        civInfo->addNotification("A [" + who + "] has joined us!");
+    });
+    if (!isCivilian())
+        found.push_back([&]() {
+            experience += 10;
+            civInfo->addNotification("An ancient tribe trains our [" + getName()
+                                     + "] in their ways of combat!");
+        });
+    found.push_back([&]() {
+        const int amount = treasures[std::rand() % treasures.size()];
+        civInfo->civStats.gold += amount;
+        civInfo->addNotification("We have found a stash of [" + std::to_string(amount)
+                                 + "] gold in the ruins!!");
+    });
+
+    // One of them, each as likely as the next.
+    found[std::rand() % found.size()]();
+}
+
+// 895331e3f: ruins within reach come before whatever else a unit left to itself
+// was going to do - even a worker on his way to a field walks over first. Says
+// whether it set off, since taking them may well have been the whole turn.
+bool Unit::tryGoToRuin(TileInfo* tile) {
+    if (!tile || !tile->civInfo || !tile->civInfo->tileMap) return false;
+    if (owner == kBarbarianOwner) return false;
+    if (movesLeft <= 0) return false;
+    TileMap* map = tile->civInfo->tileMap;
+    const std::unordered_map<TileInfo*, float> reachable =
+        map->getDistanceToTiles(Vector2((float)tile->x, (float)tile->y), movesLeft);
+    for (const auto& entry : reachable) {
+        TileInfo* candidate = entry.first;
+        if (!candidate || candidate->improvement != kAncientRuinsImprovement) continue;
+        if (!map->unitMayEnter(this, candidate)) continue;
+        headTowards(tile, Vector2((float)candidate->x, (float)candidate->y));
+        return true;
+    }
+    return false;
+}
+
 // 4bc598dcd: what ground there is left to see. Upstream walks out a ring at a
 // time - ten of them - and sends the scout towards whichever unseen tile in the
 // first ring that has one may be walked to.
 void Unit::automatedExplore(TileInfo* tile) {
     if (!tile || !tile->civInfo || !tile->civInfo->tileMap) return;
     TileMap* map = tile->civInfo->tileMap;
+    // 895331e3f: ruins first, before another patch of unseen ground - and taking
+    // what is in them may well have used up the turn.
+    if (tryGoToRuin(tile)) {
+        if (movesLeft <= 0) return;
+        tile = map->getTile(x, y); // whatever ground he came to, which is where the rest begins
+        if (!tile) return;
+    }
     const Vector2 here((float)tile->x, (float)tile->y);
     for (int distance = 1; distance <= 10; ++distance) {
         std::vector<TileInfo*> unseen;
@@ -278,6 +374,14 @@ void Unit::automatedExplore(TileInfo* tile) {
 // no such package: what a unit does by itself stays with the unit.
 void Unit::doAutomatedAction(TileInfo* tile) {
     if (!tile) return;
+    // 895331e3f: before anything else it had in mind - ruins within reach are
+    // worth the walk whatever a unit was sent out to do, and opening them may
+    // take all the movement it had.
+    if (tryGoToRuin(tile)) {
+        if (movesLeft <= 0) return;
+        if (tile->civInfo && tile->civInfo->tileMap) tile = tile->civInfo->tileMap->getTile(x, y);
+        if (!tile) return;
+    }
     // 18ec3eba9: a worker does not walk out to his field with an enemy in sight.
     if (enemyWithinWalkingDistance(this, tile)) return;
     TileInfo* toWork = findTileToWork(tile);

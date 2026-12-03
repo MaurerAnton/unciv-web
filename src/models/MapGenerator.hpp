@@ -189,6 +189,7 @@ private:
         tile->terrain = areas[areaIndex].terrain;
         addOverlay(tile);
         addResource(tile);
+        maybeAddAncientRuins(tile);
     }
 
     // 031960209: rather more than a quarter of the ground carries something -
@@ -232,6 +233,15 @@ private:
         }
         if (possible.empty()) return;
         tile->resource = possible[nextInt((int)possible.size())]->name;
+    }
+
+    // 895331e3f: one tile in a hundred turns out to hold the remains of whoever
+    // was here before us. It is left lying on the ground rather than built, and
+    // any unit that comes upon it takes what there is to take (see
+    // Unit::takeAncientRuins).
+    void maybeAddAncientRuins(TileInfo* tile) {
+        if (nextChance() >= 1.0f / 100.0f) return;
+        tile->improvement = "IMPROVEMENT_ANCIENT_RUINS";
     }
 
     bool isStartingGround(const TileInfo* tile) const {

@@ -115,6 +115,23 @@ public:
     // addNewTile only pays for it.
     TileInfo* getNextTileToExpandTo() const;
 
+    // 571000171: a field may be bought outright instead of waited for - the
+    // gold is handed over there and then and the field is ours on the spot.
+    // Upstream asks for this from the city screen, which here has no button to
+    // press yet, so it waits for a front end to call it.
+    bool buyTile(TileInfo* tile);
+    // 571000171: what a field costs to buy: fifty gold for every ring beyond
+    // the city's own, and five more for each field past the seven a new city
+    // starts with. Nothing knocks anything off it.
+    int getGoldCostOfTile(const TileInfo* tile) const;
+
+    // 7b2bf48e0: a city that is struck from the world leaves its mark on the
+    // ground it stood on. Upstream wrote this line into a destroyCity of its
+    // own, which also takes the city off the list and hands its fields back;
+    // the port takes a city off the list in CivilizationInfo::EndTurn and gives
+    // no ground back, so this is that one line, called from there.
+    void destroyCity();
+
     // Food needed to grow to the next citizen (civ v math, civilization.wikia)
     int FoodToNextPopulation() const;
     // b6f31af5a: this city's own contribution to happiness. It has to be asked

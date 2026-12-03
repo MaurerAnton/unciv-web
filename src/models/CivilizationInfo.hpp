@@ -152,6 +152,14 @@ public:
     // picker screen for it has yet to be ported, so for now it only says so.
     bool greatPersonCanBePicked = false;
 
+    // eb26a3f24: upstream made the list of cities immutable, replacing it whole
+    // whenever a city is founded, lost or handed over, because a list that is
+    // being walked over while somebody else changes it throws. The port's list
+    // is walked by one turn at a time and nothing else, so it stays a plain one.
+    // 895331e3f: the units asked for are copied into a list of their own for the
+    // same reason - a unit joining from the ruins while another is being looked
+    // at would otherwise be looked over twice or not at all. Here every unit is
+    // found through its own registry, which nothing reorders underneath a walk.
     std::vector<std::unique_ptr<class CityInfo>> Cities;
     class TileMap* tileMap = nullptr;
     

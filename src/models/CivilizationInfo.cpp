@@ -494,6 +494,9 @@ void CivilizationInfo::EndTurn() {
         statsForTurn += city->NextTurn();
         if (!city->razedToTheGround) continue;
         const bool wasCapital = city->IsCapital();
+        // 7b2bf48e0: what it leaves behind is asked for before it is struck from
+        // the list, since the city needs its own ground to leave a mark on.
+        city->destroyCity();
         for (auto it = Cities.begin(); it != Cities.end(); ++it) {
             if (it->get() != city) continue;
             Cities.erase(it);

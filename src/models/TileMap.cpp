@@ -367,6 +367,11 @@ bool TileMap::moveUnitToTile(Unit* unit, TileInfo* destination, float movementCo
     // well - upstream throws there too ("This is an enemy city, you can't go
     // here!"). Taking a city is the only way in.
     if (!unitMayEnter(unit, destination)) return false;
+    // 6143b5315: walking became a matter of clicking the tile you want gone to
+    // instead of picking a direction, and a unit on its way somewhere shows a
+    // line of its own to say so. Upstream's unit also learned to refuse the walk
+    // with its own named complaints ("You can't get there from here!"); the port
+    // says no with a false, which is all its callers ever ask of it.
     TileInfo* from = getTile(unit->x, unit->y);
     if (from) {
         // Whatever else stands on the old tile keeps standing there.

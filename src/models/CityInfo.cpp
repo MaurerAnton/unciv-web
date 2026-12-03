@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 
 namespace unciv {
@@ -755,6 +756,55 @@ TileInfo* CityInfo::getNextTileToExpandTo() const {
         return tileChosen;
     }
     return nullptr;
+}
+
+// 571000171: this commit was mostly screen work - a button next to each field
+// the city covets, and its own small exceptions for a purchase the treasury
+// cannot meet and for a unit told to walk where it cannot walk (Unit.cpp is
+// another's ground, and refuses a bad move by doing nothing). It also stopped
+// the barbarians being offered as an introduction in trade, which wants a
+// trading screen the port does not keep. Only the buying itself is ported.
+bool CityInfo::buyTile(TileInfo* tile) {
+    if (!tile || !civInfo) return false;
+    const int goldCost = getGoldCostOfTile(tile);
+    // Upstream throws away the whole purchase here when the gold is not there;
+    // with nobody to catch it, a refusal is the honest answer.
+    if (civInfo->civStats.gold < goldCost) return false;
+    civInfo->civStats.gold -= goldCost;
+
+    tile->owner = civInfo->civName;
+    tile->civInfo = civInfo;
+    // Whoever in the city has no field yet takes the best of what is now ours -
+    // upstream puts a man on a bought field the moment it changes hands. A
+    // field another city was working keeps its old master's man, where upstream
+    // hands it back to that city first; nobody here buys ground twice over.
+    AutoAssignWorker();
+    return true;
+}
+
+int CityInfo::getGoldCostOfTile(const TileInfo* tile) const {
+    if (!tile) return 0;
+    // The distance is upstream's arialDistanceTo - how far apart the two fields
+    // are on each axis, added together - which that same commit pinned to a
+    // whole number. Our tiles are counted in whole fields already, so it comes
+    // to the same thing without saying so.
+    const int distanceFromCenter = std::abs(tile->x - (int)cityLocation.x) +
+                                   std::abs(tile->y - (int)cityLocation.y);
+    // Seven fields is what a new city is founded with, so the count is what has
+    // been claimed beyond those.
+    const int numTilesClaimed = (int)GetTilesInRange().size() - 7;
+    return 50 * (distanceFromCenter - 1) + numTilesClaimed * 5;
+}
+
+// 7b2bf48e0: a razed city leaves "City ruins" where it stood. They do nothing
+// at all - no yield, no worker's work - they are only there to be seen, and
+// nothing in the port asks after them yet. The improvement is named the way the
+// Civ5 files name their improvements. Upstream's own commit carried the icons
+// for these ruins and an "Ancient ruins" improvement besides, which needs no
+// code of its own until something puts them on the map.
+void CityInfo::destroyCity() {
+    TileInfo* centre = GetTile();
+    if (centre) centre->improvement = "IMPROVEMENT_CITY_RUINS";
 }
 
 void CityInfo::addNewTile() {

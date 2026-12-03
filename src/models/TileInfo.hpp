@@ -77,6 +77,9 @@ public:
     // (CivilizationInfo.exploredTiles); the port keeps it on the tile, which is
     // the same answer for a game with one player, and the render layer reads it
     // from here.
+    // fdd948153: the fog stopped being a dark veil laid over ground nobody has
+    // seen and became crosshatching instead - another way of saying "not looked
+    // at yet", and nothing the model ever needs to be told about.
     bool explored = false;
     bool HasViewableResource() const;
 

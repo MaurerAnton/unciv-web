@@ -241,6 +241,10 @@ bool GameBasics::loadFromDirectory(const std::string& path) {
     }
 
     // 53e332e9e: the tutorials are plain text, so they are taken as they are.
+    // 6af4e20d3: they were moved out of the translations into a file of their
+    // own, so that a language no longer has to carry them; a2b730a27 then put
+    // pictures beside the words for "tile clicked" and "unit selected". The port
+    // reads whichever file the database hands it and shows no pictures.
     tutorials = db.tutorials;
 
     // c6ebb733a: which civilization has which leaders, and which names it gives
