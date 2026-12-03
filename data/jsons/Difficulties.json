@@ -1,0 +1,104 @@
+[
+  {
+    "Name": "Settler",
+    "BaseHappiness": 15,
+    "ResearchCostModifier": 0.9,
+    "UnhappinessModifier": 0.4,
+    "AiUnhappinessModifier": 1,
+    "AiCityGrowthModifier": 1.6,
+    "AiUnitMaintainanceModifier": 1,
+    "AiConstructionModifier": 0.6,
+    "AiFreeTechs": []
+  },
+  {
+    "Name": "Chieftain",
+    "BaseHappiness": 12,
+    "ResearchCostModifier": 0.95,
+    "UnhappinessModifier": 0.6,
+    "AiUnhappinessModifier": 1,
+    "AiCityGrowthModifier": 1.3,
+    "AiUnitMaintainanceModifier": 1,
+    "AiConstructionModifier": 0.75,
+    "AiFreeTechs": []
+  },
+  {
+    "Name": "Warlord",
+    "BaseHappiness": 12,
+    "ResearchCostModifier": 1,
+    "UnhappinessModifier": 0.75,
+    "AiUnhappinessModifier": 1,
+    "AiCityGrowthModifier": 1.1,
+    "AiUnitMaintainanceModifier": 1,
+    "AiConstructionModifier": 0.9,
+    "AiFreeTechs": []
+  },
+  {
+    "Name": "Prince",
+    "BaseHappiness": 9,
+    "ResearchCostModifier": 1,
+    "UnhappinessModifier": 1,
+    "AiUnhappinessModifier": 1,
+    "AiCityGrowthModifier": 1,
+    "AiUnitMaintainanceModifier": 0.85,
+    "AiConstructionModifier": 1,
+    "AiFreeTechs": []
+  },
+  {
+    "Name": "King",
+    "BaseHappiness": 9,
+    "ResearchCostModifier": 1,
+    "UnhappinessModifier": 1,
+    "AiUnhappinessModifier": 0.9,
+    "AiCityGrowthModifier": 0.9,
+    "AiUnitMaintainanceModifier": 0.8,
+    "AiConstructionModifier": 1.15,
+    "AiFreeTechs": [
+      "Pottery"
+    ]
+  },
+  {
+    "Name": "Emperor",
+    "BaseHappiness": 9,
+    "ResearchCostModifier": 1,
+    "UnhappinessModifier": 1,
+    "AiUnhappinessModifier": 0.85,
+    "AiCityGrowthModifier": 0.85,
+    "AiUnitMaintainanceModifier": 0.75,
+    "AiConstructionModifier": 1.25,
+    "AiFreeTechs": [
+      "Pottery",
+      "Animal Husbandry"
+    ]
+  },
+  {
+    "Name": "Immortal",
+    "BaseHappiness": 9,
+    "ResearchCostModifier": 1,
+    "UnhappinessModifier": 1,
+    "AiUnhappinessModifier": 0.75,
+    "AiCityGrowthModifier": 0.75,
+    "AiUnitMaintainanceModifier": 0.65,
+    "AiConstructionModifier": 1.5,
+    "AiFreeTechs": [
+      "Pottery",
+      "Animal Husbandry",
+      "Mining"
+    ]
+  },
+  {
+    "Name": "Deity",
+    "BaseHappiness": 9,
+    "ResearchCostModifier": 1,
+    "UnhappinessModifier": 1,
+    "AiUnhappinessModifier": 0.6,
+    "AiCityGrowthModifier": 0.6,
+    "AiUnitMaintainanceModifier": 0.5,
+    "AiConstructionModifier": 2,
+    "AiFreeTechs": [
+      "Pottery",
+      "Animal Husbandry",
+      "Mining",
+      "The Wheel"
+    ]
+  }
+]

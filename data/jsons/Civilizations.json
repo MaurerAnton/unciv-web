@@ -1,0 +1,158 @@
+[
+  {
+    "Type": "CIVILIZATION_ROME",
+    "Description": "Rome",
+    "Leader": "Augustus Caesar"
+  },
+  {
+    "Type": "CIVILIZATION_GREECE",
+    "Description": "Greece",
+    "Leader": "Alexander",
+    "Cities": [
+      "Athens",
+      "Sparta",
+      "Corinth",
+      "Argos",
+      "Knossos",
+      "Mycenae",
+      "Pharsalos",
+      "Ephesus",
+      "Halicarnassus",
+      "Rhodes",
+      "Eretria",
+      "Pergamon",
+      "Miletos",
+      "Megara",
+      "Phocaea"
+    ]
+  },
+  {
+    "Type": "CIVILIZATION_EGYPT",
+    "Description": "Egypt",
+    "Leader": "Ramesses II",
+    "Cities": [
+      "Thebes",
+      "Memphis",
+      "Heliopolis",
+      "Elephantine",
+      "Alexandria",
+      "Pi-Ramesses",
+      "Giza",
+      "Byblos",
+      "Akhetaten",
+      "Hieraconpolis",
+      "Abydos",
+      "Asyut",
+      "Avaris",
+      "Lisht",
+      "Buto"
+    ]
+  },
+  {
+    "Type": "CIVILIZATION_ENGLAND",
+    "Description": "England",
+    "Leader": "Elizabeth"
+  },
+  {
+    "Type": "CIVILIZATION_FRANCE",
+    "Description": "France",
+    "Leader": "Napoleon"
+  },
+  {
+    "Type": "CIVILIZATION_GERMANY",
+    "Description": "Germany",
+    "Leader": "Bismarck"
+  },
+  {
+    "Type": "CIVILIZATION_RUSSIA",
+    "Description": "Russia",
+    "Leader": "Catherine"
+  },
+  {
+    "Type": "CIVILIZATION_CHINA",
+    "Description": "China",
+    "Leader": "Wu Zetian"
+  },
+  {
+    "Type": "CIVILIZATION_JAPAN",
+    "Description": "Japan",
+    "Leader": "Oda Nobunaga"
+  },
+  {
+    "Type": "CIVILIZATION_INDIA",
+    "Description": "India",
+    "Leader": "Gandhi"
+  },
+  {
+    "Type": "CIVILIZATION_AMERICA",
+    "Description": "America",
+    "Leader": "Washington"
+  },
+  {
+    "Type": "CIVILIZATION_ARABIA",
+    "Description": "Arabia",
+    "Leader": "Harun al-Rashid"
+  },
+  {
+    "Type": "CIVILIZATION_PERSIA",
+    "Description": "Persia",
+    "Leader": "Darius I"
+  },
+  {
+    "Type": "CIVILIZATION_BABYLON",
+    "Description": "Babylon",
+    "Leader": "Nebuchadnezzar II",
+    "Cities": [
+      "Babylon",
+      "Akkad",
+      "Dur-Kurigalzu",
+      "Nippur",
+      "Borsippa",
+      "Sippar",
+      "Opis",
+      "Mari",
+      "Shushan",
+      "Eshnunna",
+      "Ellasar",
+      "Erech",
+      "Kutha",
+      "Sirpurla",
+      "Neribtum"
+    ]
+  },
+  {
+    "Type": "CIVILIZATION_CARTHAGE",
+    "Description": "Carthage",
+    "Leader": "Dido"
+  },
+  {
+    "Type": "CIVILIZATION_AZTEC",
+    "Description": "The Aztecs",
+    "Leader": "Montezuma"
+  },
+  {
+    "Type": "CIVILIZATION_SONGHAI",
+    "Description": "Songhai",
+    "Leader": "Askia"
+  },
+  {
+    "Type": "CIVILIZATION_OTTOMAN",
+    "Description": "The Ottomans",
+    "Leader": "Suleiman"
+  },
+  {
+    "Type": "CIVILIZATION_BRAZIL",
+    "Description": "Brazil",
+    "Leader": "Pedro II"
+  },
+  {
+    "Type": "CIVILIZATION_KOREA",
+    "Description": "Korea",
+    "Leader": "Sejong"
+  },
+  {
+    "Type": "CIVILIZATION_BARBARIAN",
+    "Description": "Barbarians",
+    "Leader": "Barbarian"
+  }
+]

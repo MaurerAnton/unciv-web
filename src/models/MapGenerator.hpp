@@ -1,0 +1,256 @@
+#pragma once
+
+#include <algorithm>
+#include <cstdlib>
+#include <random>
+#include <string>
+#include <vector>
+
+#include "models/GameBasics.hpp"
+#include "models/Terrain.hpp"
+#include "models/TileInfo.hpp"
+#include "models/TileMap.hpp"
+#include "models/TileResource.hpp"
+
+namespace unciv {
+
+// 4d6b5c997: upstream took map making out of TileMap and gave it a class of its
+// own. 031960209 had every tile rolled on its own, which is why the first maps
+// looked like static; c4736f046 made the map out of *areas* instead - a handful
+// of seeds, each one grown outwards over whatever ground lies next to it until
+// there is nothing left, so that grassland, desert and tundra come in stretches
+// the way they do on a real map. 5db527281 added the sweep afterwards that
+// rubs out any area too small to be a country.
+//
+// This is the May 2018 shape of the algorithm: no sea (upstream only began
+// putting water in during September 2018, with a waterPercent and later a Perlin
+// height field), no rivers (there are none in 2018 at all), and a map of dry
+// land the size upstream's radius-20 disc had.
+class RandomMapGenerator {
+public:
+    // Upstream built its map as a disc twenty hexes across - about twelve
+    // hundred tiles. The port's maps are rectangular, so the same size is asked
+    // for here; the caller may ask for any other.
+    inline static constexpr int kDefaultWidth = 40;
+    inline static constexpr int kDefaultHeight = 26;
+
+    explicit RandomMapGenerator(TileMap& map) : map(map) {
+        std::random_device device;
+        rng.seed(device());
+    }
+
+    void generate() {
+        seedAreas();
+        expandAreas();
+        removeTinyAreas();
+        expandAreas();
+    }
+
+    // 9c8e173f4 is upstream's GameStarter; before it (and still, in May 2018)
+    // everybody began on whatever free ground could be found, kept apart by six
+    // tiles and three tiles away from the edge of the world, so that nobody
+    // starts on top of anybody else or half off the map.
+    std::vector<TileInfo*> chooseStartingLocations(int count) {
+        std::vector<TileInfo*> chosen;
+        std::vector<TileInfo*> pool;
+        for (const auto& owned : map.tiles) {
+            TileInfo* tile = owned.get();
+            if (tile && isStartingGround(tile) &&
+                farFromEdge(tile, kEdgeMargin) && farFromChosen(tile, chosen, kStartSeparation))
+                pool.push_back(tile);
+        }
+        while ((int)chosen.size() < count && !pool.empty()) {
+            const int pick = nextInt((int)pool.size());
+            TileInfo* start = pool[pick];
+            chosen.push_back(start);
+            // everybody after this one has to keep clear of it, and anybody too
+            // close to it is no longer offered.
+            std::vector<TileInfo*> kept;
+            for (TileInfo* tile : pool)
+                if (tile != start && map.hexDistance(tile->x, tile->y, start->x, start->y) >
+                                        kStartSeparation)
+                    kept.push_back(tile);
+            pool = kept;
+        }
+        return chosen;
+    }
+
+private:
+    // c4736f046: upstream sows distance*distance/2 areas, which for its
+    // twelve-hundred-tile disc is one seed to every six tiles.
+    struct Area {
+        std::string terrain;
+        std::vector<TileInfo*> tiles;
+    };
+
+    static const int kMinimumAreaSize = 3;
+    static const int kEdgeMargin = 3;
+    static const int kStartSeparation = 6;
+
+    TileMap& map;
+    std::mt19937 rng;
+    std::vector<Area> areas;
+    std::vector<int> areaOfTile;
+
+    int indexOf(const TileInfo* tile) const { return tile->y * map.width + tile->x; }
+
+    int nextInt(int upTo) { return upTo <= 0 ? 0 : (int)(rng() % (unsigned)upTo); }
+
+    float nextChance() {
+        return (float)(rng() % 10000) / 10000.0f;
+    }
+
+    std::vector<Terrain*> baseTerrains() const {
+        std::vector<Terrain*> result;
+        for (const auto& [name, terrain] : GameBasics::instance().terrains) {
+            if (name.rfind("TERRAIN_", 0) != 0) continue;  // a feature, not ground
+            if (terrain->water) continue;  // no sea until September 2018
+            result.push_back(terrain.get());
+        }
+        return result;
+    }
+
+    void seedAreas() {
+        areaOfTile.assign(map.width * map.height, -1);
+        areas.clear();
+
+        const std::vector<Terrain*> ground = baseTerrains();
+        if (ground.empty()) return;
+        // one seed to every six tiles, as upstream's 200 seeds for 1200 tiles.
+        const int seedCount = (int)map.tiles.size() / 6;
+        for (int i = 0; i < seedCount; i++) {
+            std::vector<TileInfo*> free;
+            for (const auto& owned : map.tiles)
+                if (owned && areaOfTile[indexOf(owned.get())] == -1) free.push_back(owned.get());
+            if (free.empty()) break;
+            TileInfo* seed = free[nextInt((int)free.size())];
+            areas.push_back(Area{ground[nextInt((int)ground.size())]->name, {}});
+            addTile(seed, (int)areas.size() - 1);
+        }
+    }
+
+    void expandAreas() {
+        // Every area takes one tile at a time from the free ground next to it,
+        // so they grow into each other rather than in rings.
+        std::vector<int> expandable(areas.size());
+        for (int i = 0; i < (int)areas.size(); i++) expandable[i] = i;
+        while (!expandable.empty()) {
+            const int pick = nextInt((int)expandable.size());
+            const int areaIndex = expandable[pick];
+            std::vector<TileInfo*> border;
+            for (TileInfo* tile : areas[areaIndex].tiles)
+                for (const std::pair<int, int>& near : map.getNeighbors(tile->x, tile->y)) {
+                    TileInfo* neighbour = map.getTile(near.first, near.second);
+                    if (!neighbour) continue;
+                    if (areaOfTile[indexOf(neighbour)] != -1) continue;
+                    if (std::find(border.begin(), border.end(), neighbour) != border.end()) continue;
+                    border.push_back(neighbour);
+                }
+            if (border.empty()) {
+                expandable.erase(expandable.begin() + pick);
+                continue;
+            }
+            addTile(border[nextInt((int)border.size())], areaIndex);
+        }
+        // Whatever was rubbed out by removeTinyAreas is swallowed now.
+        std::vector<TileInfo*> left;
+        for (const auto& owned : map.tiles)
+            if (owned && areaOfTile[indexOf(owned.get())] == -1) left.push_back(owned.get());
+        for (TileInfo* tile : left) {
+            std::vector<TileInfo*> neighbours;
+            for (const std::pair<int, int>& near : map.getNeighbors(tile->x, tile->y)) {
+                TileInfo* neighbour = map.getTile(near.first, near.second);
+                if (neighbour && areaOfTile[indexOf(neighbour)] != -1) neighbours.push_back(neighbour);
+            }
+            if (neighbours.empty()) continue;
+            TileInfo* neighbour = neighbours[nextInt((int)neighbours.size())];
+            addTile(tile, areaOfTile[indexOf(neighbour)]);
+        }
+    }
+
+    // 5db527281: an area of one or two tiles is not a country, it is a speck -
+    // rub it out and let its neighbours take the ground.
+    void removeTinyAreas() {
+        for (int i = 0; i < (int)areas.size(); i++) {
+            if ((int)areas[i].tiles.size() >= kMinimumAreaSize) continue;
+            for (TileInfo* tile : areas[i].tiles) {
+                tile->terrain.clear();
+                tile->feature.clear();
+                tile->resource = "RESOURCE_NONE";
+                areaOfTile[indexOf(tile)] = -1;
+            }
+            areas[i].tiles.clear();
+        }
+    }
+
+    void addTile(TileInfo* tile, int areaIndex) {
+        areas[areaIndex].tiles.push_back(tile);
+        areaOfTile[indexOf(tile)] = areaIndex;
+        tile->terrain = areas[areaIndex].terrain;
+        addOverlay(tile);
+        addResource(tile);
+    }
+
+    // 031960209: rather more than a quarter of the ground carries something -
+    // upstream overlays a feature whenever its roll is above 0.7.
+    void addOverlay(TileInfo* tile) {
+        if (nextChance() <= 0.7f) return;
+        std::vector<Terrain*> possible;
+        for (const auto& [name, feature] : GameBasics::instance().terrains) {
+            if (name.rfind("FEATURE_", 0) != 0 || name == "FEATURE_NONE") continue;
+            if (std::find(feature->occursOn.begin(), feature->occursOn.end(), tile->terrain) ==
+                feature->occursOn.end())
+                continue;
+            possible.push_back(feature.get());
+        }
+        if (possible.empty()) return;
+        tile->feature = possible[nextInt((int)possible.size())]->name;
+    }
+
+    // 4d6b5c997: bonus resources turn up on a fifth of the ground, strategic on
+    // a seventh and luxuries on a fifteenth - that last figure having been one
+    // in ten before this commit quietly changed it.
+    void addResource(TileInfo* tile) {
+        const std::string last = tile->feature.empty() ? tile->terrain : tile->feature;
+        if (nextChance() < 1.0f / 5.0f) tryPlaceResource(tile, last, "BONUS");
+        else if (nextChance() < 1.0f / 7.0f) tryPlaceResource(tile, last, "STRATEGIC");
+        else if (nextChance() < 1.0f / 15.0f) tryPlaceResource(tile, last, "LUXURY");
+    }
+
+    void tryPlaceResource(TileInfo* tile, const std::string& last, const std::string& wanted) {
+        std::vector<TileResource*> possible;
+        for (const auto& [name, resource] : GameBasics::instance().resources) {
+            if (!resource) continue;
+            std::string kind = resource->resourceClass;
+            for (char& letter : kind) letter = (char)std::toupper(letter);
+            if (kind.find(wanted) == std::string::npos) continue;
+            const std::vector<std::string>& grounds = tile->feature.empty()
+                                                          ? resource->terrains
+                                                          : resource->features;
+            if (std::find(grounds.begin(), grounds.end(), last) == grounds.end()) continue;
+            possible.push_back(resource.get());
+        }
+        if (possible.empty()) return;
+        tile->resource = possible[nextInt((int)possible.size())]->name;
+    }
+
+    bool isStartingGround(const TileInfo* tile) const {
+        auto found = GameBasics::instance().terrains.find(tile->terrain);
+        if (found == GameBasics::instance().terrains.end()) return false;
+        return !found->second->water && !found->second->impassable;
+    }
+
+    bool farFromEdge(const TileInfo* tile, int margin) const {
+        return tile->x >= margin && tile->y >= margin &&
+               tile->x < map.width - margin && tile->y < map.height - margin;
+    }
+
+    bool farFromChosen(const TileInfo* tile, const std::vector<TileInfo*>& chosen,
+                       int separation) const {
+        for (TileInfo* start : chosen)
+            if (map.hexDistance(tile->x, tile->y, start->x, start->y) <= separation) return false;
+        return true;
+    }
+};
+
+} // namespace unciv

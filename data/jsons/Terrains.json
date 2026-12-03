@@ -1,0 +1,183 @@
+[
+  {
+    "Type": "TERRAIN_OCEAN",
+    "Description": "TXT_KEY_TERRAIN_OCEAN",
+    "Civilopedia": "TXT_KEY_TERRAIN_OCEAN_PEDIA",
+    "Strategy": "TXT_KEY_TERRAIN_OCEAN_STRATEGY",
+    "Water": true,
+    "Impassable": false,
+    "Movement": 1,
+    "Yield": {
+      "Food": 1,
+      "Production": 0,
+      "Gold": 0,
+      "Science": 0,
+      "Culture": 0,
+      "Faith": 0
+    },
+    "Features": ["FEATURE_ICE", "FEATURE_ATOLL"],
+    "Resources": ["RESOURCE_FISH", "RESOURCE_WHALES", "RESOURCE_PEARLS", "RESOURCE_CRABS"],
+    "Improvements": ["IMPROVEMENT_FISHING_BOATS", "IMPROVEMENT_OFFSHORE_PLATFORM"]
+  },
+  {
+    "Type": "TERRAIN_COAST",
+    "Description": "TXT_KEY_TERRAIN_COAST",
+    "Civilopedia": "TXT_KEY_TERRAIN_COAST_PEDIA",
+    "Strategy": "TXT_KEY_TERRAIN_COAST_STRATEGY",
+    "Water": true,
+    "Impassable": false,
+    "Movement": 1,
+    "Yield": {
+      "Food": 1,
+      "Production": 0,
+      "Gold": 1,
+      "Science": 0,
+      "Culture": 0,
+      "Faith": 0
+    },
+    "Features": ["FEATURE_ICE", "FEATURE_ATOLL"],
+    "Resources": ["RESOURCE_FISH", "RESOURCE_WHALES", "RESOURCE_PEARLS", "RESOURCE_CRABS"],
+    "Improvements": ["IMPROVEMENT_FISHING_BOATS", "IMPROVEMENT_OFFSHORE_PLATFORM"]
+  },
+  {
+    "Type": "TERRAIN_GRASSLAND",
+    "Description": "TXT_KEY_TERRAIN_GRASSLAND",
+    "Civilopedia": "TXT_KEY_TERRAIN_GRASSLAND_PEDIA",
+    "Strategy": "TXT_KEY_TERRAIN_GRASSLAND_STRATEGY",
+    "Water": false,
+    "Impassable": false,
+    "Movement": 1,
+    "Yield": {
+      "Food": 2,
+      "Production": 0,
+      "Gold": 0,
+      "Science": 0,
+      "Culture": 0,
+      "Faith": 0
+    },
+    "Features": ["FEATURE_FOREST", "FEATURE_JUNGLE", "FEATURE_MARSH"],
+    "Resources": ["RESOURCE_WHEAT", "RESOURCE_COW", "RESOURCE_SHEEP", "RESOURCE_HORSE", "RESOURCE_IRON", "RESOURCE_COAL", "RESOURCE_OIL", "RESOURCE_ALUMINUM", "RESOURCE_URANIUM", "RESOURCE_STONE", "RESOURCE_MARBLE"],
+    "Improvements": ["IMPROVEMENT_FARM", "IMPROVEMENT_MINE", "IMPROVEMENT_TRADING_POST", "IMPROVEMENT_FORT", "IMPROVEMENT_CITADEL"]
+  },
+  {
+    "Type": "TERRAIN_PLAINS",
+    "Description": "TXT_KEY_TERRAIN_PLAINS",
+    "Civilopedia": "TXT_KEY_TERRAIN_PLAINS_PEDIA",
+    "Strategy": "TXT_KEY_TERRAIN_PLAINS_STRATEGY",
+    "Water": false,
+    "Impassable": false,
+    "Movement": 1,
+    "Yield": {
+      "Food": 1,
+      "Production": 1,
+      "Gold": 0,
+      "Science": 0,
+      "Culture": 0,
+      "Faith": 0
+    },
+    "Features": ["FEATURE_FOREST", "FEATURE_JUNGLE", "FEATURE_MARSH"],
+    "Resources": ["RESOURCE_WHEAT", "RESOURCE_COW", "RESOURCE_SHEEP", "RESOURCE_HORSE", "RESOURCE_IRON", "RESOURCE_COAL", "RESOURCE_OIL", "RESOURCE_ALUMINUM", "RESOURCE_URANIUM", "RESOURCE_STONE", "RESOURCE_MARBLE"],
+    "Improvements": ["IMPROVEMENT_FARM", "IMPROVEMENT_MINE", "IMPROVEMENT_TRADING_POST", "IMPROVEMENT_FORT", "IMPROVEMENT_CITADEL"]
+  },
+  {
+    "Type": "TERRAIN_DESERT",
+    "Description": "TXT_KEY_TERRAIN_DESERT",
+    "Civilopedia": "TXT_KEY_TERRAIN_DESERT_PEDIA",
+    "Strategy": "TXT_KEY_TERRAIN_DESERT_STRATEGY",
+    "Water": false,
+    "Impassable": false,
+    "Movement": 1,
+    "Yield": {
+      "Food": 0,
+      "Production": 0,
+      "Gold": 0,
+      "Science": 0,
+      "Culture": 0,
+      "Faith": 0
+    },
+    "Features": ["FEATURE_OASIS", "FEATURE_FLOOD_PLAINS"],
+    "Resources": ["RESOURCE_OIL", "RESOURCE_ALUMINUM", "RESOURCE_URANIUM", "RESOURCE_INCENSE"],
+    "Improvements": ["IMPROVEMENT_FARM", "IMPROVEMENT_MINE", "IMPROVEMENT_TRADING_POST", "IMPROVEMENT_FORT", "IMPROVEMENT_CITADEL"]
+  },
+  {
+    "Type": "TERRAIN_TUNDRA",
+    "Description": "TXT_KEY_TERRAIN_TUNDRA",
+    "Civilopedia": "TXT_KEY_TERRAIN_TUNDRA_PEDIA",
+    "Strategy": "TXT_KEY_TERRAIN_TUNDRA_STRATEGY",
+    "Water": false,
+    "Impassable": false,
+    "Movement": 1,
+    "Yield": {
+      "Food": 1,
+      "Production": 0,
+      "Gold": 0,
+      "Science": 0,
+      "Culture": 0,
+      "Faith": 0
+    },
+    "Features": ["FEATURE_FOREST", "FEATURE_MARSH"],
+    "Resources": ["RESOURCE_DEER", "RESOURCE_FURS", "RESOURCE_IRON", "RESOURCE_COAL", "RESOURCE_OIL", "RESOURCE_ALUMINUM", "RESOURCE_URANIUM"],
+    "Improvements": ["IMPROVEMENT_FARM", "IMPROVEMENT_MINE", "IMPROVEMENT_TRADING_POST", "IMPROVEMENT_FORT", "IMPROVEMENT_CITADEL", "IMPROVEMENT_CAMP"]
+  },
+  {
+    "Type": "TERRAIN_SNOW",
+    "Description": "TXT_KEY_TERRAIN_SNOW",
+    "Civilopedia": "TXT_KEY_TERRAIN_SNOW_PEDIA",
+    "Strategy": "TXT_KEY_TERRAIN_SNOW_STRATEGY",
+    "Water": false,
+    "Impassable": false,
+    "Movement": 1,
+    "Yield": {
+      "Food": 0,
+      "Production": 0,
+      "Gold": 0,
+      "Science": 0,
+      "Culture": 0,
+      "Faith": 0
+    },
+    "Features": ["FEATURE_ICE"],
+    "Resources": [],
+    "Improvements": []
+  },
+  {
+    "Type": "TERRAIN_HILLS",
+    "Description": "TXT_KEY_TERRAIN_HILLS",
+    "Civilopedia": "TXT_KEY_TERRAIN_HILLS_PEDIA",
+    "Strategy": "TXT_KEY_TERRAIN_HILLS_STRATEGY",
+    "Water": false,
+    "Impassable": false,
+    "Movement": 2,
+    "DefenceBonus": 0.25,
+    "Yield": {
+      "Food": 0,
+      "Production": 2,
+      "Gold": 0,
+      "Science": 0,
+      "Culture": 0,
+      "Faith": 0
+    },
+    "Features": ["FEATURE_FOREST", "FEATURE_JUNGLE"],
+    "Resources": ["RESOURCE_IRON", "RESOURCE_COAL", "RESOURCE_GOLD", "RESOURCE_SILVER", "RESOURCE_GEMS", "RESOURCE_COPPER", "RESOURCE_ALUMINUM", "RESOURCE_URANIUM", "RESOURCE_STONE", "RESOURCE_MARBLE"],
+    "Improvements": ["IMPROVEMENT_MINE", "IMPROVEMENT_FORT", "IMPROVEMENT_CITADEL", "IMPROVEMENT_LUMBER_MILL", "IMPROVEMENT_TRADING_POST"]
+  },
+  {
+    "Type": "TERRAIN_MOUNTAIN",
+    "Description": "TXT_KEY_TERRAIN_MOUNTAIN",
+    "Civilopedia": "TXT_KEY_TERRAIN_MOUNTAIN_PEDIA",
+    "Strategy": "TXT_KEY_TERRAIN_MOUNTAIN_STRATEGY",
+    "Water": false,
+    "Impassable": true,
+    "Movement": 999,
+    "Yield": {
+      "Food": 0,
+      "Production": 0,
+      "Gold": 0,
+      "Science": 0,
+      "Culture": 0,
+      "Faith": 0
+    },
+    "Features": [],
+    "Resources": [],
+    "Improvements": []
+  }
+]
