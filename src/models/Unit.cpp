@@ -500,6 +500,14 @@ int Unit::getVisibilityRange() const {
     return visibilityRange;
 }
 
+int Unit::GetMaxMovement() const {
+    int allowed = movement;
+    const std::string wanted = sameLetters("+1 Movement");
+    for (const std::string& own : uniques)
+        if (sameLetters(own) == wanted) allowed += 1;
+    return allowed;
+}
+
 UnitCategory unitCategoryFromName(const std::string& name) {
     const std::string kind = sameLetters(name);
     // The port has always called upstream's Archery "Ranged".

@@ -173,6 +173,10 @@ bool CityInfo::HasTileLocation(const Vector2& location) const {
 int CityInfo::GetCityHappiness() const {
     // c50a919e2: every entry of the reckoning is named as it is made - see
     // happinessList above.
+    // 94e9098ac: upstream used to fill in the very list it handed out, so that a
+    // player reading a city's reckoning could catch it half-written from another
+    // thread; it is now built apart and only then handed over. Here there is one
+    // thread and one breath, and the finished table is what goes out.
     happinessList.clear();
     // 06c68302c: how much of a city's grumbling actually counts is written in
     // the difficulty - a Settler's crowded cities are barely heard, a Prince's
@@ -410,6 +414,10 @@ bool CityInfo::HasNonWorkingPopulation() const {
 
 void CityInfo::updateCityStats() {
     FullStats stats;
+    // e07859093: every entry is reckoned into a fresh table before the old one
+    // is replaced - upstream did this because another thread could be reading
+    // the old reckoning while the new one was being made. One thread here, so
+    // the whole city is reckoned before anybody asks to see it.
     // b6f31af5a: happiness moved into GetCityHappiness so that the civilization
     // can add it up before deciding how much food its cities may keep.
     stats.science = population;

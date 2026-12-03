@@ -83,7 +83,16 @@ public:
     int x = 0, y = 0;
     int health = 100;
     int maxHealth = 100;
+    // 6e2eaa20a: upstream drew the wounded red over the unit itself, a bar of how
+    // much life is left in him. There are no units drawn in the port, so the
+    // number above is all there is to look at.
     int level = 1;
+    // 2605ce6b7: upstream stops experience from barbarians once a unit has earned
+    // thirty of it, so that the camp outside the border cannot be farmed for
+    // promotions. Nothing here hands out experience for a fight yet - the numbers
+    // a building gives a new unit (xpForNewUnits in Buildings.json) are all a
+    // unit in the port ever earns - so the rule waits for that:
+    // TODO(2605ce6b7): needs experience to be awarded in Battle.hpp.
     int experience = 0;
     // d47d59146: remaining movement is fractional (roads cost 1/3, rails 1/10).
     float movesLeft = 2;
@@ -116,6 +125,11 @@ public:
     // 398b612d8: how many tiles the unit can make out around it - two for most,
     // and one fewer for those whose eyes are on the road ahead only.
     int getVisibilityRange() const;
+    // 40db822a7: how far the unit may walk in a turn, which is how far its kind
+    // walks plus every ability that reads "one tile further" - the Mobility
+    // promotion that commit added reaches a unit this way (upstream
+    // MapUnit.getMaxMovement).
+    int GetMaxMovement() const;
     // 8b748384a: some units need a resource the whole civilization has to own -
     // there are no horses, there is no chariot archer to be had.
     std::string requiredResource;
@@ -134,6 +148,12 @@ public:
     int range = 0;
     UnitCategory unitType = UnitCategory::Civilian;
     std::string unitDescription;
+    // 40db822a7: upstream finished off promotions here - Formation, Blitz,
+    // Logistics, Mobility and Volley. The port keeps a unit's promotions as names
+    // only (Units.json may list them), and what they do reaches the unit as an
+    // ability: Mobility's "+1 Movement" is counted in GetMaxMovement. Blitz's
+    // "1 additional attack per turn" would need a man to be counted as he
+    // attacks, which nothing in the port does yet.
     std::vector<std::string> promotions;
     int buildCharges = 0;
     int spreadCharges = 0;

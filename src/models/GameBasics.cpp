@@ -184,8 +184,6 @@ bool GameBasics::loadFromDirectory(const std::string& path) {
         unit->hurryCostModifier = data.hurryCostModifier;
         unit->unbuildable = data.unbuildable;
         unit->movement = data.movement;
-        unit->maxMoves = data.movement;
-        unit->movesLeft = (float)data.movement;
         unit->unitDescription = data.description;
         unit->buildCharges = data.buildCharges;
         unit->spreadCharges = data.spreadCharges;
@@ -216,6 +214,11 @@ bool GameBasics::loadFromDirectory(const std::string& path) {
         // 8b748384a: the abilities of a unit travel with it, so that whoever
         // moves it and whoever fights it can ask about them.
         unit->uniques = data.uniques;
+        // 40db822a7: how far it walks in a turn is how far its kind walks plus
+        // every ability that reads "one tile further", which is why this waits
+        // for the abilities above.
+        unit->maxMoves = unit->GetMaxMovement();
+        unit->movesLeft = (float)unit->maxMoves;
         unit->requiredResource = data.requiredResource;
         // 1b2fa7317: and what retires the unit, and what takes its place.
         unit->obsoleteTech = data.obsoleteTech;

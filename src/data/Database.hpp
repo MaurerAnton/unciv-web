@@ -242,6 +242,10 @@ public:
     // c6ebb733a: the names a civilization calls its cities, in the order they are
     // founded. Kept by civilization name so that each civ founds its own Athens
     // rather than everybody borrowing one list.
+    // 94eb7198e: fifteen names were not enough for a player who keeps founding
+    // cities - every civilization now carries thirty in its json.
+    // 1227a47ea: and Russia, Rome and Arabia join them with lists of their own,
+    // so a game begun as one of them names its cities in that tongue too.
     std::unordered_map<std::string, std::vector<std::string>> civilizationCities;
     // 53e332e9e: the tutorials live in Tutorials.json now, one entry per lesson
     // - every lesson is a handful of paragraphs, each of them several lines.

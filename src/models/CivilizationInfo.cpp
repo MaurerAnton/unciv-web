@@ -394,6 +394,10 @@ bool CivilizationInfo::AdoptPolicy(const std::string& policyName) {
 
     // c0927cf49: a free policy is spent before any culture is.
     if (FreePolicies > 0) FreePolicies--;
+    // 525a26e97: upstream found the pool could be asked for more culture than it
+    // held, and made it shout rather than let the count fall below nothing. A
+    // policy nobody can pay for is refused before this line (CanAdoptPolicy), so
+    // there is nothing to subtract past zero.
     else civStats.culture -= GetCultureNeededForNextPolicy();
     policies.push_back(policyName);
 

@@ -210,6 +210,15 @@ bool TileMap::contains(Vector2 position) const {
 Unit* TileMap::placeUnitNearTile(Vector2 position, const std::string& unitName, int owner) {
     // d81cb8cda: a great person may appear even when the ring right around the
     // city is full, so two rings are searched.
+    // ce00fd43e: upstream made the unit and gave it to its civilization before
+    // going looking for a tile, so a unit that found nowhere to stand stayed in
+    // that civilization's list all the same - the bug that commit fixed. The
+    // unit here is only made once a tile for it has been found, so there is
+    // nothing to take back.
+    // 9e5208dd8: and upstream found that knowing its owner was not enough to ask
+    // whether a unit may stand on a tile - knowing the civilization was. One
+    // number is this port's whole answer to who a unit belongs to, and it is
+    // given to the unit as it is made.
     for (TileInfo* tile : getTilesInDistance(position, 2)) {
         if (!tile || !tile->unitIds.empty()) continue;
         // c274367ab: upstream simply takes the first free tile, and if there is
