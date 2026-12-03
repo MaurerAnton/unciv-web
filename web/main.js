@@ -304,14 +304,6 @@ function draw() {
   ctx.restore();
 }
 
-// The model answers in Civ5 ids - IMPROVEMENT_ANCIENT_RUINS - which read better
-// as words when a player is told what is lying on the ground.
-function improvementName(id) {
-  if (!id || id === "IMPROVEMENT_NONE") return "";
-  const words = id.replace(/^IMPROVEMENT_/, "").toLowerCase().split("_");
-  return words.join(" ");
-}
-
 function shortUnitName(unit) {
   const name = unit.name || "?";
   const word = name.split(" ")[0];
@@ -519,11 +511,9 @@ function renderTilePanel(tile) {
   ];
   if (tile.feature) rows.push(["Feature", tile.feature]);
   if (tile.resource) rows.push(["Resource", tile.resource]);
-  const improvement = improvementName(tile.improvement);
-  if (improvement) rows.push(["Improvement", improvement]);
-  const building = improvementName(tile.improvementInProgress);
-  if (building)
-    rows.push(["Building", `${building} (${tile.turnsToImprovement} turns)`]);
+  if (tile.improvement) rows.push(["Improvement", tile.improvement]);
+  if (tile.improvementInProgress)
+    rows.push(["Building", `${tile.improvementInProgress} (${tile.turnsToImprovement} turns)`]);
   if (tile.city) rows.push(["City", tile.city]);
   rows.push(["Owner", tile.owner || "nobody"]);
   if (tile.worked) rows.push(["Worked", "yes"]);
