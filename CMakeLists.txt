@@ -40,6 +40,7 @@ else()
     #
     # nlohmann/json comes with the repository (third_party/), since there is
     # nothing to look it up with where emscripten keeps its own headers.
+    include_directories(${CMAKE_CURRENT_SOURCE_DIR}/src)
     include_directories(${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 
     file(GLOB UNCIV_WEB_SOURCES
