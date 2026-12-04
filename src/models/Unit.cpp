@@ -15,6 +15,7 @@
 #include <cmath>
 #include <iomanip>
 #include <sstream>
+#include <unordered_set>
 
 namespace unciv {
 
@@ -77,6 +78,11 @@ static bool enemyWithinWalkingDistance(const Unit* unit, const TileInfo* here) {
 
 void Unit::doPreTurnAction(TileInfo* tile) {
     if (!tile) return;
+    // 833760ab3: whatever this unit can do is gathered here, once for the turn,
+    // instead of on every question asked of it while the turn is spent (see
+    // updateUniques above). Upstream gathers it when the unit is first made
+    // ready and whenever it learns a promotion, which nothing here does yet.
+    updateUniques();
     // A unit that already used up its movement does nothing more this turn.
     if (movesLeft <= 0) return;
     // 41f37f5ee: and a unit in the middle of an order - walking somewhere, or
@@ -140,6 +146,44 @@ TileInfo* Unit::headTowards(TileInfo* here, Vector2 destination) {
     return headTowards(here->civInfo->tileMap, here, destination);
 }
 
+// 833760ab3: upstream now leaves out whatever a unit cannot reach before it
+// sends anybody anywhere - the wandering above, and the barbarians' own targets,
+// are all filtered by "can it get there" in its UnitAutomation. The port keeps
+// its share of that here and the barbarians' in TileMap.cpp, and since 5beac5cd0
+// the walk itself refuses what cannot be reached, so their lists would only be
+// saving a walk nobody takes:
+// TODO(833760ab3): needs src/models/TileMap.cpp, owned by the map area.
+// 5beac5cd0: whether a unit told to walk to a tile could ever get there. Upstream
+// builds the shortest path and asks whether it came back empty (its
+// UnitMovementAlgorithms.canReach); the port keeps no path of its own, so it
+// walks out from the unit over ground it may stand on until either the tile it
+// was sent to turns up or there is no ground left to walk. That tile itself
+// counts as reached whoever is standing on it - a city with a garrison in it, an
+// enemy in the field - for otherwise nothing could ever set out for one.
+static bool canReachTile(const Unit* unit, TileMap* tileMap, TileInfo* here, TileInfo* destination) {
+    if (!unit || !tileMap || !here || !destination) return false;
+    if (here == destination) return true;
+    std::vector<TileInfo*> frontier{here};
+    std::unordered_set<TileInfo*> reached{here};
+    while (!frontier.empty()) {
+        std::vector<TileInfo*> next;
+        for (TileInfo* standing : frontier) {
+            for (const auto& neighbour : standing->getNeighbors()) {
+                TileInfo* candidate = tileMap->getTile(neighbour.first, neighbour.second);
+                if (!candidate) continue;
+                if (candidate == destination) return true;
+                if (!candidate->isPassable()) continue;
+                if (!tileMap->unitMayEnter(unit, candidate)) continue; // e1018371b
+                if (reached.count(candidate) != 0) continue;
+                reached.insert(candidate);
+                next.push_back(candidate);
+            }
+        }
+        frontier = std::move(next);
+    }
+    return false;
+}
+
 // eac8afef7: upstream walks out from the unit a ring at a time and used to look
 // through every tile it had reached for the next step; the commit leaves out the
 // ones that are walled in by tiles already reached, because a way through them
@@ -148,6 +192,15 @@ TileInfo* Unit::headTowards(TileInfo* here, Vector2 destination) {
 // the shortcut taken from the start.
 TileInfo* Unit::headTowards(TileMap* tileMap, TileInfo* here, Vector2 destination) {
     if (!tileMap || !here) return nullptr;
+    // 5beac5cd0: a unit told to walk somewhere there is no way through to used to
+    // take the step that pointed that way all the same, and was no nearer for it.
+    // Upstream throws when the shortest path comes back empty, and whoever gave
+    // the order asks whether the tile can be reached before giving it. The port
+    // refuses the walk instead - it says it got nowhere, which is what it says
+    // whenever a step cannot be taken - so a destination nobody can walk to now
+    // costs a unit nothing at all.
+    TileInfo* destinationTile = tileMap->getTile((int)destination.x, (int)destination.y);
+    if (!canReachTile(this, tileMap, here, destinationTile)) return nullptr;
 
     TileInfo* chosen = nullptr;
     int chosenDistance = 0;
@@ -351,6 +404,11 @@ void Unit::automatedExplore(TileInfo* tile) {
         if (!tile) return;
     }
     const Vector2 here((float)tile->x, (float)tile->y);
+    // 833760ab3: upstream stopped sending units wandering towards ground they
+    // could never get to - it asks whether a tile can be reached before it picks
+    // it. The port has left that question to the walk itself since 602532b72,
+    // and since 5beac5cd0 the walk refuses a destination it cannot get to, so
+    // asking here too would only be asking the same thing twice.
     for (int distance = 1; distance <= 10; ++distance) {
         std::vector<TileInfo*> unseen;
         for (TileInfo* ring : map->getTilesAtDistance(here, distance)) {
@@ -374,6 +432,12 @@ void Unit::automatedExplore(TileInfo* tile) {
 // no such package: what a unit does by itself stays with the unit.
 void Unit::doAutomatedAction(TileInfo* tile) {
     if (!tile) return;
+    // 833760ab3: upstream only sends a unit to stand in a city whose centre is
+    // empty of soldiers, and then to the closest such city rather than whichever
+    // came first. Nothing in the port garrisons anything - a unit left to itself
+    // here either works a field or goes looking for ground nobody has seen, and
+    // the barbarians march on their own orders (see TileMap.cpp) - so who is
+    // standing in a city is still whoever walked there.
     // 895331e3f: before anything else it had in mind - ruins within reach are
     // worth the walk whatever a unit was sent out to do, and opening them may
     // take all the movement it had.
@@ -391,7 +455,12 @@ void Unit::doAutomatedAction(TileInfo* tile) {
         // 80e3d1689: walking there is the whole turn - an improvement must not
         // be finished on the turn the worker only just arrived.
         TileInfo* reached = headTowards(tile, Vector2((float)toWork->x, (float)toWork->y));
-        if (reached) doPreTurnAction(reached);
+        // d22da7363: only when the walk really got him there does he start on the
+        // field. A worker who was stopped on the way used to be told to carry on
+        // automating from where he stood - which set him walking again into the
+        // same ground he could not cross, and automating again, until there was
+        // no stack left to do it in.
+        if (reached == toWork) doPreTurnAction(reached);
         return;
     }
     if (tile->improvementInProgress.empty()) {
@@ -422,6 +491,15 @@ static std::string greatPersonImprovement(const std::string& unitName) {
     return "";
 }
 
+// e750207eb: a unit afloat and going nowhere in particular is in no state to be
+// fortified, paid to be made over, made ready to shoot or sent to found a city -
+// those orders are withheld while it is embarked. No unit in the port embarks:
+// there is no water to put to sea on yet, so nothing is withheld here.
+// e9bb834ba: the unit chosen has its picture put beside its name in the unit
+// table, and the same picture rides along the arrow drawn for its walk, so that
+// what is being sent where can be told apart at a glance. The port's unit knows
+// its name and nothing of pictures; whoever draws it will find the two together
+// here.
 std::vector<UnitAction> Unit::getUnitActions(TileInfo* tile, CivilizationInfo* civInfo) const {
     std::vector<UnitAction> actions;
     if (!tile || !civInfo) return actions;
@@ -437,6 +515,12 @@ std::vector<UnitAction> Unit::getUnitActions(TileInfo* tile, CivilizationInfo* c
     // even when it has used up its movement - and one that stands still may be
     // given a destination. Asking for the destination itself is the player's
     // part, so "Move unit" only says that the order may be given.
+    // 5beac5cd0: upstream only writes this order once it has asked whether the
+    // tile can be reached at all - the world screen asks before handing a unit its
+    // "moveTo". Nothing in the port writes one: there is no screen to click on,
+    // and CivilizationInfo.cpp never sets it either, so the asking lives here
+    // instead - whoever does set one may well be told there is no way, and the
+    // walk itself refuses now rather than take a step towards nowhere.
     if (action.rfind("moveTo ", 0) == 0) actions.push_back({"Stop movement", true});
     else actions.push_back({"Move unit", true});
 
@@ -656,9 +740,29 @@ static std::string sameLetters(const std::string& text) {
     return lowered;
 }
 
+// 833760ab3: everything a unit can do, gathered once into what upstream calls
+// MapUnit.tempUniques. Upstream gathers it when a unit is made ready (which the
+// port has no single moment for, since its units are put together from
+// Units.json by whoever makes them) and again when the unit learns a promotion;
+// the port gathers it once for each turn instead - see doPreTurnAction - which
+// is still once rather than on every question anybody asks.
+void Unit::updateUniques() {
+    tempUniques = uniques;
+    // Upstream adds what each promotion the unit carries does, read out of the
+    // promotions GameBasics keeps. There is no such table in the port - see the
+    // promotions above - so what its kind was born to is all there is to gather.
+}
+
+// Upstream's getUniques hands out the gathered list; anything asked before there
+// was a gathering gets the answer that was always given, so that a unit whose
+// abilities have not been gathered yet keeps the ones it had.
+const std::vector<std::string>& Unit::getUniques() const {
+    return tempUniques.empty() ? uniques : tempUniques;
+}
+
 bool Unit::hasUnique(const std::string& unique) const {
     const std::string wanted = sameLetters(unique);
-    for (const std::string& own : uniques)
+    for (const std::string& own : getUniques())
         if (sameLetters(own) == wanted) return true;
     return false;
 }
@@ -673,7 +777,9 @@ int Unit::getVisibilityRange() const {
 int Unit::GetMaxMovement() const {
     int allowed = movement;
     const std::string wanted = sameLetters("+1 Movement");
-    for (const std::string& own : uniques)
+    // 833760ab3: asked of the gathered abilities, like everything else that
+    // wants to know what a unit can do.
+    for (const std::string& own : getUniques())
         if (sameLetters(own) == wanted) allowed += 1;
     return allowed;
 }

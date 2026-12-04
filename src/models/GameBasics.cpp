@@ -232,6 +232,10 @@ bool GameBasics::loadFromDirectory(const std::string& path) {
     }
 
     // Load technologies
+    // 4280df329: the last of the pictures arrived, so that from this commit on
+    // every technology has one and no button in the tree is left with a name
+    // alone. This loader takes only what the rules ask for - the price, the era
+    // and what must be known first - and draws nothing.
     for (const auto& [name, data] : db.technologies) {
         auto tech = std::make_unique<Technology>(name);
         tech->cost = data.cost;

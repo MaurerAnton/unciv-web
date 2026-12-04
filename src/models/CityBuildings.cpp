@@ -67,6 +67,11 @@ IConstruction* CityBuildings::GetConstruction(const std::string& constructionNam
     // is the same answer - no production is spent on it, the conversion happens
     // in the city's own stats instead. fa14b6eeb: "Nothing" lands here too, so
     // that a city told to idle spends nothing at all.
+    // b99d6c67b: an empty name asks for the idle construction outright rather
+    // than falling through to be looked up among the wonders that may not
+    // exist. Upstream had been fooling the same question with the made-up name
+    // "lie" when it wanted to know whether something else could still be built;
+    // an empty name is the honest way of asking, and this answers "Nothing".
     if (Building* building = GetGameBuilding(constructionName)) return building;
     auto& units = GameBasics::instance().units;
     auto it = units.find(constructionName);

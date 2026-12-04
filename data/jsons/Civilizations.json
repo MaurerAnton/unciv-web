@@ -315,6 +315,43 @@
     ]
   },
   {
+    "Type": "CIVILIZATION_AMERICA",
+    "Description": "America",
+    "Leader": "George Washington",
+    "Cities": [
+      "Washington",
+      "New York",
+      "Boston",
+      "Philadelphia",
+      "Atlanta",
+      "Chicago",
+      "Seattle",
+      "San Francisco",
+      "Los Angeles",
+      "Houston",
+      "Portland",
+      "St. Louis",
+      "Miami",
+      "Buffalo",
+      "Detroit",
+      "New Orleans",
+      "Baltimore",
+      "Denver",
+      "Cincinnati",
+      "Dallas",
+      "Memphis",
+      "Cleveland",
+      "Kansas City",
+      "San Diego",
+      "Richmond",
+      "Las Vegas",
+      "Phoenix",
+      "Albuquerque",
+      "Minneapolis",
+      "Pittsburgh"
+    ]
+  },
+  {
     "Type": "CIVILIZATION_PERSIA",
     "Description": "Persia",
     "Leader": "Darius I"

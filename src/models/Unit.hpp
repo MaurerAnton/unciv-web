@@ -126,6 +126,17 @@ public:
     // hills as if they were flat ground, a chariot archer both gives up the
     // shelter of the ground and finds rough going slow.
     std::vector<std::string> uniques;
+    // 833760ab3: everything a unit can do - what its kind was born to, and what
+    // the promotions it carries taught it - used to be gathered afresh every time
+    // anybody asked, and upstream found that gathering was most of what a turn
+    // cost. It is gathered once now and kept on the unit (upstream calls it
+    // MapUnit.tempUniques), and gathered again whenever what feeds it changes.
+    std::vector<std::string> tempUniques;
+    void updateUniques();
+    // The gathered list is what the unit is asked about. Before anything has been
+    // gathered - while its numbers are still being read out of Units.json - what
+    // is written on it is the same answer, so nothing asks in vain.
+    const std::vector<std::string>& getUniques() const;
     bool hasUnique(const std::string& unique) const;
     // 398b612d8: how many tiles the unit can make out around it - two for most,
     // and one fewer for those whose eyes are on the road ahead only.
@@ -159,6 +170,13 @@ public:
     // ability: Mobility's "+1 Movement" is counted in GetMaxMovement. Blitz's
     // "1 additional attack per turn" would need a man to be counted as he
     // attacks, which nothing in the port does yet.
+    // 833760ab3: whoever gives a unit one of these gathers its abilities again -
+    // upstream does it where the promotion is added (UnitPromotions.addPromotion),
+    // and nothing in the port hands a promotion out yet, so updateUniques above
+    // waits for whoever does. What a promotion even does would have to be read
+    // out of the promotions upstream keeps in GameBasics, which the port has not:
+    // TODO(833760ab3): needs a promotions table in src/models/GameBasics.cpp,
+    // owned by the data area.
     std::vector<std::string> promotions;
     int buildCharges = 0;
     int spreadCharges = 0;
@@ -218,6 +236,13 @@ public:
     // bd1a191b1: a unit that may fight and a unit that may not - settlers and
     // workers are civilians and can never be the ones doing the attacking.
     bool isCivilian() const { return unitType == UnitCategory::Civilian; }
+    // 833760ab3: upstream drew the line between units that walk on land and the
+    // ships that do not (UnitType.isLandUnit), and counted the scout among those
+    // who fight at close quarters. The port has no ships - every unit there is
+    // would be a land unit, so nothing separates the two yet - and Units.json
+    // names the scout for what he is, "Melee", so he already counts here. The
+    // one thing there is no room for is a sort of unit of his own: the port's
+    // four sorts above are the only ones Units.json ever asks for.
     // 2d302ea2d: a fight is carried into close quarters by whoever rides in,
     // with a sword or on a horse, and fought from afar by whoever has a bow or
     // an engine. Upstream asks the same thing of the combatant, and a catapult
@@ -253,9 +278,22 @@ class UnitRegistry {
 public:
     static UnitRegistry& instance();
 
+    // 833760ab3: upstream found TileInfo.getUnits() - which every movement sum
+    // asked for - spent its time building a list of two and throwing away what
+    // was empty in it; it now fills a list only as far as there are units. The
+    // port keeps whichever units stand on a tile as their ids and walks those,
+    // which is the same saving taken from the start.
     Unit* findById(int id) const;
     void addUnit(Unit* unit);
     void removeUnit(Unit* unit);
+    // 833760ab3: the happiness of the turn to come used to be worked out while
+    // everybody waited for it. Upstream copies the whole game and lets a thread
+    // work the sum out on the copy, and a copy has to have its own transients
+    // before any of it can be asked - which is why GameInfo.clone() stopped
+    // handing them out on its own. A turn in the port is one civilization's walk
+    // through its own units and has no second thread to give the work to:
+    // TODO(833760ab3): needs src/models/CivilizationInfo.cpp, owned by the
+    // civilization area.
     const std::vector<Unit*>& allUnits() const { return units; }
 
 private:

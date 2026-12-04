@@ -19,6 +19,13 @@ public:
 
     std::string CurrentTechnology() const;
     class Technology* GetCurrentTechnology();
+    // 47a61ccb2: upstream began a bar showing how far the technology under way
+    // has come: what is still wanting is the price less what has been paid, and
+    // the difference was given a name of its own beside the count of turns. The
+    // two halves of the fraction are here already - ResearchOfTech spends and
+    // CostOfTech charges - and what the bar would ask for besides is the science
+    // a turn, which nothing here is ever told. So the numbers are here, and the
+    // bar is not drawn.
     int ResearchOfTech(const std::string& TechName) const;
     // 06c68302c: what a technology costs this civilization to learn - every
     // difficulty names its own share of the price, so that research comes

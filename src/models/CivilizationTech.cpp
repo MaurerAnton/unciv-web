@@ -57,6 +57,11 @@ bool CivilizationTech::CanBeResearched(const std::string& TechName) const {
     return true;
 }
 
+// 2e6dcce6c: the button of the technology under way gained a thin bar beside
+// its name - blue below for the science already spent, white above for what is
+// still wanting - and the count beside it learned to say "turn" when a single
+// turn is left rather than always "turns". This port's button is the text
+// below and nothing else, so no bar is drawn.
 std::string CivilizationTech::GetAmountResearchedText() const {
     const std::string current = CurrentTechnology();
     if (current.empty()) return "";

@@ -642,6 +642,12 @@ FullStats CityInfo::NextTurn() {
             // of being a machine name.
             if (HasBuildingUnique("40% of food is carried over after a new citizen is born"))
                 foodStored += (int)(0.4f * FoodToNextPopulation());
+            // edc3e730b and f90f2026e: the Medical Lab's gift used to ride in the
+            // words written under its name, so it was said but never done; it is
+            // spelled out as a named ability now, and a city that has it keeps a
+            // quarter of what it takes a new citizen to make.
+            if (HasBuildingUnique("25% of food carried over after a new citizen is born"))
+                foodStored += (int)(0.25f * FoodToNextPopulation());
             population++;
             AutoAssignWorker();
             if (civInfo) civInfo->addNotification(Name + " has grown!", cityLocation);
@@ -788,8 +794,17 @@ int CityInfo::getGoldCostOfTile(const TileInfo* tile) const {
     // are on each axis, added together - which that same commit pinned to a
     // whole number. Our tiles are counted in whole fields already, so it comes
     // to the same thing without saying so.
-    const int distanceFromCenter = std::abs(tile->x - (int)cityLocation.x) +
-                                   std::abs(tile->y - (int)cityLocation.y);
+    // 7e6fa0e89: the first reckoning added the two axes together, which counts a
+    // step along one of them twice over on a hex map - the further out you buy,
+    // the dearer than it should be. The distance between two hexes is whichever
+    // of the three ways of counting is longest, which hexDistance asks for here.
+    // 50c2ad457: America, whose ways are written into the game by name alone,
+    // pays half for every field it buys, and its soldiers see one field further.
+    // The port has no civ picked but its own and reads no such saying out of
+    // Civilizations.json - what it does have is America's own list of city
+    // names, added that day alongside the two halves that go with them.
+    const int distanceFromCenter = TileMap::hexDistance((int)cityLocation.x, (int)cityLocation.y,
+                                                        tile->x, tile->y);
     // Seven fields is what a new city is founded with, so the count is what has
     // been claimed beyond those.
     const int numTilesClaimed = (int)GetTilesInRange().size() - 7;

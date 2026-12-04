@@ -1033,6 +1033,32 @@
     "Project": false
   },
   {
+    "Type": "BUILDING_MEDICAL_LAB",
+    "Unique": "25% of food carried over after a new citizen is born",
+    "Description": "TXT_KEY_BUILDING_MEDICAL_LAB",
+    "Civilopedia": "TXT_KEY_BUILDING_MEDICAL_LAB_PEDIA",
+    "Cost": 650,
+    "Maintenance": 3,
+    "PrereqTech": "TECH_REFRIGERATION",
+    "PrereqBuilding": "BUILDING_HOSPITAL",
+    "Yield": {
+      "Food": 0,
+      "Production": 0,
+      "Gold": 0,
+      "Science": 0,
+      "Culture": 0,
+      "Faith": 0
+    },
+    "Happiness": 0,
+    "GreatPersonPoints": 0,
+    "GreatPersonType": "",
+    "Abilities": ["FOOD_25_KEPT"],
+    "Era": 5,
+    "WonderSplashImage": "",
+    "NationalWonder": false,
+    "Project": false
+  },
+  {
     "Type": "BUILDING_HYDRO_PLANT",
     "Description": "TXT_KEY_BUILDING_HYDRO_PLANT",
     "Civilopedia": "TXT_KEY_BUILDING_HYDRO_PLANT_PEDIA",

@@ -106,6 +106,12 @@ bool Building::isBuildable(CityBuildings* constructions) const {
         }
     }
 
+    // f07521b84: what a wonder asks for may also be answered by a building that
+    // stands in for it - upstream keeps such a one as a building "replaces"-ing
+    // the one demanded (a Paper Maker counts as a Library), and asked both for
+    // the city itself and for every city a national wonder demands it in. None
+    // of the port's 48 buildings stands in for another, so IsBuilt is still the
+    // whole answer; the two questions below would ask whether such a one is up.
     if (!requiredBuilding.empty() && !constructions->IsBuilt(requiredBuilding)) return false;
     if (!requiredBuildingInAllCities.empty()) {
         if (!thisConstructions->IsBuilt(requiredBuildingInAllCities)) return false;

@@ -235,6 +235,14 @@ void TileInfo::StartWorkingOnImprovement(TileImprovement* improvement) {
     improvementInProgress = improvement->name;
     // f7e7506b7: what a worker needs is not always what it says on the tin.
     turnsToImprovement = improvement->GetTurnsToBuild(civInfo);
+    // 10bfdfc8b: a worker sent out to build something is awake again - the order
+    // that had him sleeping is taken off him, as it is when he is given any
+    // other order. Upstream takes it off when the improvement is picked out of
+    // its list; the port is asked for the work directly, so it goes with it.
+    for (int unitId : unitIds) {
+        Unit* unit = UnitRegistry::instance().findById(unitId);
+        if (unit && unit->action == "sleep") unit->action.clear();
+    }
 }
 
 void TileInfo::StopWorkingOnImprovement() {

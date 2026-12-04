@@ -347,6 +347,10 @@ TileMap::~TileMap() {
 
 void TileMap::removeUnit(Unit* unit) {
     if (!unit) return;
+    // e8b827760: when a unit goes - a settler who has founded his city above all
+    // - the arrow that showed where he was being sent must go with him, or it
+    // hangs over an empty tile pointing at nobody. The port keeps no overlay of
+    // its own; the tile simply forgets the unit, as below.
     for (auto& tile : tiles)
         tile->unitIds.erase(std::remove(tile->unitIds.begin(), tile->unitIds.end(), unit->id),
                             tile->unitIds.end());
