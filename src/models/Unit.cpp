@@ -408,16 +408,21 @@ void Unit::automatedExplore(TileInfo* tile) {
         if (!tile) return;
     }
     const Vector2 here((float)tile->x, (float)tile->y);
-    // 833760ab3: upstream stopped sending units wandering towards ground they
-    // could never get to - it asks whether a tile can be reached before it picks
-    // it. The port has left that question to the walk itself since 602532b72,
-    // and since 5beac5cd0 the walk refuses a destination it cannot get to, so
-    // asking here too would only be asking the same thing twice.
+    // 5beac5cd0 also made the walk refuse a destination it cannot get to, so a
+    // scout told to walk at one would simply have wasted his turn.
+    // 833760ab3: upstream stopped sending units towards ground they could never
+    // stand on - it asks whether a tile can be reached before it picks one.
     for (int distance = 1; distance <= 10; ++distance) {
         std::vector<TileInfo*> unseen;
         for (TileInfo* ring : map->getTilesAtDistance(here, distance)) {
             if (!ring || ring->explored) continue;
             if (!map->unitMayEnter(this, ring)) continue;
+            // 833760ab3: and only ground he could actually be sent to is worth
+            // asking for. Otherwise a scout may spend every turn being sent to a
+            // tile he can never set foot on - behind a wall of mountains, say -
+            // and stand still for ever, which is what walking only as far as the
+            // ground allows cannot tell him.
+            if (!canReachTile(map, tile, ring)) continue;
             unseen.push_back(ring);
         }
         if (unseen.empty()) continue;
