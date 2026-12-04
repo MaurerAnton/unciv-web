@@ -160,8 +160,8 @@ TileInfo* Unit::headTowards(TileInfo* here, Vector2 destination) {
 // was sent to turns up or there is no ground left to walk. That tile itself
 // counts as reached whoever is standing on it - a city with a garrison in it, an
 // enemy in the field - for otherwise nothing could ever set out for one.
-static bool canReachTile(const Unit* unit, TileMap* tileMap, TileInfo* here, TileInfo* destination) {
-    if (!unit || !tileMap || !here || !destination) return false;
+static bool canReachTile(TileMap* tileMap, TileInfo* here, TileInfo* destination) {
+    if (!tileMap || !here || !destination) return false;
     if (here == destination) return true;
     std::vector<TileInfo*> frontier{here};
     std::unordered_set<TileInfo*> reached{here};
@@ -173,7 +173,11 @@ static bool canReachTile(const Unit* unit, TileMap* tileMap, TileInfo* here, Til
                 if (!candidate) continue;
                 if (candidate == destination) return true;
                 if (!candidate->isPassable()) continue;
-                if (!tileMap->unitMayEnter(unit, candidate)) continue; // e1018371b
+                // Whoever happens to be standing on a tile now is not counted as
+                // blocking the way - a unit moves on in its own turn, and it is
+                // the ground, not its tenants, that decides whether there is a
+                // way through at all. Counting them would strand an explorer
+                // behind the first barbarian who sat down in a narrow place.
                 if (reached.count(candidate) != 0) continue;
                 reached.insert(candidate);
                 next.push_back(candidate);
@@ -200,7 +204,7 @@ TileInfo* Unit::headTowards(TileMap* tileMap, TileInfo* here, Vector2 destinatio
     // whenever a step cannot be taken - so a destination nobody can walk to now
     // costs a unit nothing at all.
     TileInfo* destinationTile = tileMap->getTile((int)destination.x, (int)destination.y);
-    if (!canReachTile(this, tileMap, here, destinationTile)) return nullptr;
+    if (!canReachTile(tileMap, here, destinationTile)) return nullptr;
 
     TileInfo* chosen = nullptr;
     int chosenDistance = 0;
