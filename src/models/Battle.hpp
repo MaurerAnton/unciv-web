@@ -8,6 +8,7 @@
 // This file is header only on purpose: the port may not add new source files to
 // the build, only headers.
 
+#include <cctype>
 #include <cstdlib>
 #include <map>
 #include <string>
@@ -15,6 +16,8 @@
 #include "models/Unit.hpp"
 #include "models/TileInfo.hpp"
 #include "models/CityInfo.hpp"
+#include "models/TileResource.hpp"
+#include "game/UnCivGame.hpp"
 
 namespace unciv {
 
@@ -36,6 +39,33 @@ public:
     static ModifierMap getAttackModifiers(const Unit* attacker, const Unit* defender,
                                           const TileInfo* defenderTile = nullptr,
                                           bool defenderIsCity = false);
+
+    // Wherever upstream asks a fighting man for the civilization he belongs to,
+    // the port asks the civilization that is playing - there is only the one.
+    static const CivilizationInfo* currentCivilization() {
+        const game::UnCivGame* running = game::UnCivGame::Current;
+        return running ? running->civInfo : nullptr;
+    }
+
+    // Whether what a unit is made of is there for it to be made of. Units.json
+    // names a resource the way the player reads it - "Horses" - while the
+    // resources themselves are kept as RESOURCE_HORSE, so both are taken, the
+    // same way Unit::isBuildable asks after the one its own unit needs.
+    static bool civHasResource(const CivilizationInfo* civ, const std::string& required) {
+        if (!civ || required.empty()) return false;
+        std::string wanted;
+        for (char c : required) wanted += (char)std::toupper((unsigned char)c);
+        while (!wanted.empty() && wanted.back() == 'S') wanted.pop_back();
+        const std::string prefix = "RESOURCE_";
+        for (const auto& [resource, amount] : civ->GetCivResources()) {
+            if (!resource || amount <= 0) continue; // none of it left to speak of
+            if (resource->name == required || resource->type == required) return true;
+            std::string type = resource->type;
+            if (type.rfind(prefix, 0) == 0) type = type.substr(prefix.size());
+            if (type == wanted) return true;
+        }
+        return false;
+    }
 
     // 2d302ea2d: what a unit carries against the kind of enemy it is facing,
     // which upstream writes as one line per unit - "Bonus vs Mounted 50%",
@@ -63,6 +93,17 @@ public:
             modifiers[(bonus ? "Bonus vs " : "Penalty vs ") + kind] =
                 bonus ? amount : -amount;
         }
+        // f127c9ac3: and a unit whose iron or horses the nation does not own
+        // fights a quarter worse for wanting them - a swordsman with no iron
+        // behind him swings a club, and the name says why in the battle table.
+        // d5a5c400b: upstream says which resource a unit wants on the screen
+        // where a city picks what to build next - "Requires Horses" above its
+        // description rather than among the rest. Screens are not ported, so
+        // there is nowhere here to say it; the port's own unit description
+        // already carries the same line as "Required resource:".
+        if (!combatant->requiredResource.empty() &&
+            !civHasResource(currentCivilization(), combatant->requiredResource))
+            modifiers["Missing resource"] = -0.25f;
         // cb537b0f8: and every man fights a third better against barbarians than
         // against a drilled army - a band of raiders is no line of battle.
         // Upstream asks whether the enemy belongs to the civilization that owns

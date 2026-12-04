@@ -294,6 +294,13 @@ int CityInfo::GetFreePopulation() const {
 }
 
 FullStats CityInfo::GetGreatPersonPoints() const {
+    // 42e6ab1c6: what a city gathered this turn goes into the pool the whole
+    // people draw from the moment its own turn comes to an end, before that turn
+    // changes the count - before another citizen is born into it, and before a
+    // city put to the torch stops being a city at all. Upstream gathered the
+    // points after all of that, so the gathering came to nothing; a city asks
+    // nothing of what it has already handed over.
+    if (civInfo && greatPersonPointsHandedOverOnTurn == civInfo->turns) return FullStats();
     // d81cb8cda: specialists gather great person points for the whole
     // civilization, and some buildings gather some of their own.
     const FullStats specialists = GetSpecialists();
@@ -598,6 +605,13 @@ int CityInfo::getCultureToNextTile() const {
 
 FullStats CityInfo::NextTurn() {
     FullStats stats = cityStats;
+
+    // See GetGreatPersonPoints - the points are handed over before any of the
+    // turn's own business below can change how many there were.
+    if (civInfo) {
+        civInfo->greatPeople.greatPersonPoints.add(GetGreatPersonPoints());
+        greatPersonPointsHandedOverOnTurn = civInfo->turns;
+    }
 
     // 5fa9ad064: a city mends itself a little every turn - twenty health, which
     // is the tenth of itself upstream used to reckon, and it never mends past

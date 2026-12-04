@@ -388,8 +388,17 @@ bool Unit::tryGoToRuin(TileInfo* tile) {
         TileInfo* candidate = entry.first;
         if (!candidate || candidate->improvement != kAncientRuinsImprovement) continue;
         if (!map->unitMayEnter(this, candidate)) continue;
+        // 5beac5cd0: only ruins there is a way to. The distance table counts
+        // tiles by the cost of the ground, so it hands out ruins a unit could
+        // never set foot on - walled off by mountains, say. Being sent at those
+        // every turn kept him tramping back and forth in front of them and
+        // seeing nothing else of the map.
+        if (!canReachTile(map, tile, candidate)) continue;
+        TileInfo* before = map->getTile(x, y);
         headTowards(tile, Vector2((float)candidate->x, (float)candidate->y));
-        return true;
+        // Whether he came to the ruins or only nearer, the turn was his to spend
+        // and is spent - whoever sent him knows there is no more of it to give.
+        return map->getTile(x, y) != before;
     }
     return false;
 }

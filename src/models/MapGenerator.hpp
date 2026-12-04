@@ -22,6 +22,11 @@ namespace unciv {
 // the way they do on a real map. 5db527281 added the sweep afterwards that
 // rubs out any area too small to be a country.
 //
+// 64359a794: upstream divides its map with a field of Perlin noise - the low
+// ground is flooded and becomes sea, and the shape of the world is no longer a
+// disc of land with nothing beyond it. There is no water in the port's map and
+// no room in it for a height field, so every tile stays dry land here.
+//
 // This is the May 2018 shape of the algorithm: no sea (upstream only began
 // putting water in during September 2018, with a waterPercent and later a Perlin
 // height field), no rivers (there are none in 2018 at all), and a map of dry
@@ -40,6 +45,10 @@ public:
     }
 
     void generate() {
+        // 9ad027b84: upstream offers a choice of how the map is made - a flat
+        // desert of rolling green, or a height field that puts sea where the
+        // ground lies low. Offering it is a screen's work, and the port's map is
+        // made one way only, so the choice is not offered here.
         seedAreas();
         expandAreas();
         removeTinyAreas();
@@ -211,6 +220,10 @@ private:
     // 4d6b5c997: bonus resources turn up on a fifth of the ground, strategic on
     // a seventh and luxuries on a fifteenth - that last figure having been one
     // in ten before this commit quietly changed it.
+    // ba144be97: upstream's own map had lost both overlay and resources on the
+    // way to making it land-only, and this is the commit that put them back -
+    // the two sweeps above and this one, over ground that now has no sea in it.
+    // The port never took them out, so they go on being laid down as they were.
     void addResource(TileInfo* tile) {
         const std::string last = tile->feature.empty() ? tile->terrain : tile->feature;
         if (nextChance() < 1.0f / 5.0f) tryPlaceResource(tile, last, "BONUS");

@@ -450,30 +450,14 @@ void CivilizationInfo::GreatPersonPointsForTurn() {
 
 void CivilizationInfo::CheckGreatPersonGeneration() {
     greatPeople.civInfo = this;
-    FullStats& points = greatPeople.greatPersonPoints;
-    const int needed = greatPeople.pointsForNextGreatPerson;
-    // d81cb8cda: each kind has its own great person, and every one that appears
-    // makes the next twice as expensive.
-    if (points.science > needed) {
-        points.science -= needed;
-        greatPeople.pointsForNextGreatPerson *= 2;
-        greatPeople.addGreatPerson("Great Scientist");
-    }
-    if (points.production > needed) {
-        points.production -= needed;
-        greatPeople.pointsForNextGreatPerson *= 2;
-        greatPeople.addGreatPerson("Great Engineer");
-    }
-    if (points.culture > needed) {
-        points.culture -= needed;
-        greatPeople.pointsForNextGreatPerson *= 2;
-        greatPeople.addGreatPerson("Great Artist");
-    }
-    if (points.gold > needed) {
-        points.gold -= needed;
-        greatPeople.pointsForNextGreatPerson *= 2;
-        greatPeople.addGreatPerson("Great Merchant");
-    }
+    // 42e6ab1c6: one turn brings one great person, and no more. Each of the four
+    // kinds keeps its own count, and whoever is the first to have gathered
+    // enough comes forth and is paid for out of his own kind - a merchant no
+    // longer comes out of what was gathered for a scientist. Upstream used to go
+    // down all four in turn and could have every one of them born on the same
+    // day, always taking the price from the same pool.
+    const std::string born = greatPeople.getNewGreatPerson();
+    if (!born.empty()) greatPeople.addGreatPerson(born);
 }
 
 void CivilizationInfo::EnterGoldenAge() { goldenAges.enterGoldenAge(); }

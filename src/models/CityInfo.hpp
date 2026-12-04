@@ -95,6 +95,9 @@ public:
     int GetSpecialistCount() const;
     // d81cb8cda: great person points this city earned this turn.
     FullStats GetGreatPersonPoints() const;
+    // 42e6ab1c6: the turn the city last handed its points over. The pool is fed
+    // once a turn and not twice.
+    int greatPersonPointsHandedOverOnTurn = -1;
     bool HasNonWorkingPopulation() const;
     FullStats getCityStats() const;
 
