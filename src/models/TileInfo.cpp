@@ -147,7 +147,11 @@ FullStats TileInfo::GetTileStats(const CityInfo* city) const {
         // Upstream: a resource whose improvement is the one built here gives its
         // improvement bonus instead of the improvement's own yields, and the
         // improvement's advancing tech adds its own bonus on top (2f9d6af69).
-        if (tileResource && !tileResource->improvement.empty() &&
+        // 8a7719e63: but only for a resource the watcher can see. A mine put on
+        // iron nobody has found yet used to give what the mine and the iron give
+        // together; it gives what a mine gives and no more until somebody finds
+        // the iron.
+        if (HasViewableResource() && tileResource && !tileResource->improvement.empty() &&
             tileResource->improvement == tileImprovement->name)
             stats.add(tileResource->improvementStats);
         else

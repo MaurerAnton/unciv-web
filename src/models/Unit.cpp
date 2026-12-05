@@ -330,7 +330,12 @@ void Unit::takeAncientRuins(TileInfo* tile) {
     const std::vector<int> treasures = {25, 60, 100};
     std::vector<std::string> researchableTechs;
     for (const auto& [techName, technology] : GameBasics::instance().technologies)
-        if (technology && civInfo->Tech.CanBeResearched(techName))
+        // 8c3282ddc: and not one already worked out at home. Upstream offered any
+        // technology whose forerunners were known, which included every one the
+        // people themselves had discovered - a hoard of tablets in the dust would
+        // hand over what the scholars already knew and come to nothing.
+        if (technology && !civInfo->Tech.IsResearched(techName) &&
+            civInfo->Tech.CanBeResearched(techName))
             researchableTechs.push_back(techName);
 
     std::vector<std::function<void()>> found;
@@ -407,6 +412,11 @@ bool Unit::tryGoToRuin(TileInfo* tile) {
 // time - ten of them - and sends the scout towards whichever unseen tile in the
 // first ring that has one may be walked to.
 void Unit::automatedExplore(TileInfo* tile) {
+    // 8a7719e63: a man of war sent out on his own goes and stands beside a
+    // settler who has nobody guarding him, rather than wander - upstream's
+    // UnitAutomation.tryAccompanySettler, which this commit stopped arming with a
+    // map of distances when the walk began refusing unreachable ground anyway.
+    // The port gives its units no escort duty and no settler to keep.
     if (!tile || !tile->civInfo || !tile->civInfo->tileMap) return;
     TileMap* map = tile->civInfo->tileMap;
     // 895331e3f: ruins first, before another patch of unseen ground - and taking

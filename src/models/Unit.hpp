@@ -163,6 +163,9 @@ public:
     // is his reach, not his movement.
     int range = 0;
     UnitCategory unitType = UnitCategory::Civilian;
+    // af88d287c: upstream gave every unit the kind it is as its own property
+    // rather than asking its description for it each time anybody wondered; the
+    // port's unit carries its own category for the same reason.
     std::string unitDescription;
     // 40db822a7: upstream finished off promotions here - Formation, Blitz,
     // Logistics, Mobility and Volley. The port keeps a unit's promotions as names

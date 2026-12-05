@@ -144,6 +144,10 @@ bool Building::isBuildable(CityBuildings* constructions) const {
 
     // 48f56e2e8: factories and the like need the civilization to own a resource
     // somewhere - only the existence is checked, not the amount (upstream todo).
+    // 49603f885: upstream had this backwards, so that whoever owned the resource
+    // was refused the building and whoever lacked it was handed it; the commit
+    // turns it round again. The port has always asked whether the resource is
+    // owned, so nothing changes here.
     if (!requiredResource.empty()) {
         if (!civInfo) return false;
         bool civHasResource = false;

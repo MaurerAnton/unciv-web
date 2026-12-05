@@ -73,6 +73,12 @@ public:
     // the tile it stands on, so the field under the city itself is asked.
     bool HasGarrison() const;
     // Whether a network of tiles reaches the capital (7a4b0232a). 45869c5a0
+    // 2ab4e406a: upstream's cities used to set their own people to work tiles
+    // further away than three, which nobody could work at all, and the commit
+    // both stops them choosing such ground and sends home anybody already
+    // standing on it. Here a tile gives its yields to the city it belongs to and
+    // the city never looks beyond three tiles around itself, so there is no such
+    // posting to undo.
     // made the kind of connection explicit: a road link earns trade route gold,
     // a railroad link also gives the production bonus.
     bool IsConnectedToCapital(RoadStatus roadType) const;

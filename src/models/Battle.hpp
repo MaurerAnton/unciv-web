@@ -104,6 +104,12 @@ public:
         if (!combatant->requiredResource.empty() &&
             !civHasResource(currentCivilization(), combatant->requiredResource))
             modifiers["Missing resource"] = -0.25f;
+        // 8a7719e63: upstream soon stopped asking whether the resource was owned
+        // at all and began asking whether it ran short - the swordsmen in the
+        // field eat the iron as fast as it is mined, and it is being short of it
+        // that is felt. The port's count is of what the nation owns, with nothing
+        // taken off for the men already armed with it, so wanting it and having
+        // none of it are the same thing.
         // cb537b0f8: and every man fights a third better against barbarians than
         // against a drilled army - a band of raiders is no line of battle.
         // Upstream asks whether the enemy belongs to the civilization that owns

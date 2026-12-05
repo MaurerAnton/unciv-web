@@ -388,6 +388,11 @@ bool TileMap::moveUnitToTile(Unit* unit, TileInfo* destination, float movementCo
     // d47d59146: entering the tile is what costs movement, and a unit may not
     // spend more than it has left.
     unit->movesLeft = std::max(0.f, unit->movesLeft - movementCost);
+    // c71f32073: a unit told to sleep wakes as soon as it moves - sleep kept it
+    // from being picked whenever something wanted doing, and it has plainly
+    // been doing something since. Upstream clears the same order for a unit that
+    // dug in or set itself up to shoot; nothing in the port digs in yet.
+    if (unit->action == "sleep") unit->action.clear();
     return true;
 }
 
