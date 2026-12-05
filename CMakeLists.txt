@@ -22,6 +22,11 @@ if(NOT UNCIV_WASM)
         pkg_check_modules(SDL2 sdl2 REQUIRED)
         pkg_check_modules(SDL2_IMAGE SDL2_image REQUIRED)
         pkg_check_modules(SDL2_TTF SDL2_ttf REQUIRED)
+        # src/CMakeLists.txt links the SDL2 libraries to unciv_render but leaves
+        # the headers to be found another way; say here where they are, since
+        # src/ is not to be edited.
+        include_directories(${SDL2_INCLUDE_DIRS} ${SDL2_IMAGE_INCLUDE_DIRS} ${SDL2_TTF_INCLUDE_DIRS})
+        link_directories(${SDL2_LIBRARY_DIRS} ${SDL2_IMAGE_LIBRARY_DIRS} ${SDL2_TTF_LIBRARY_DIRS})
     endif()
 
     add_subdirectory(src)
