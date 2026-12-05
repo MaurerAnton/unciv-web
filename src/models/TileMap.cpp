@@ -591,6 +591,15 @@ void conquerCity(Unit* attacker, CityInfo* city, TileMap* tileMap) {
     }
     if (!taken) return;
 
+    // b5adf08db: a city taken by force used to arrive with more people placed
+    // than it has souls, and began its new life earning yields for men who were
+    // not there. It puts off the surplus before it changes hands - specialists
+    // first, then the worst-worked field (44be2b6d6).
+    // 6934ed0b0: it has to be here, while the fields still answer to the city.
+    // Said after the hand-over, the asking found nobody to send home and came
+    // to nothing, which is why upstream moved the call up.
+    city->unassignExtraPopulation();
+
     // Its tiles go with it - the ring it first claimed is the new owner's.
     for (TileInfo* tile : tileMap->getTilesInDistance(city->cityLocation, 1)) {
         if (!tile) continue;

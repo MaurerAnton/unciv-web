@@ -166,6 +166,8 @@ public:
     FullStats NextTurn();
     void AutoAssignWorker();
     // 0959cc3b6: gives up the fields there is nobody left to work.
+    // 44be2b6d6: and the specialists too - they go before any field does.
+    // b5adf08db: a city changing hands wants this before it changes, not after.
     void unassignExtraPopulation();
     double rankTile(const TileInfo* tile) const;
 

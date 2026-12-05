@@ -707,6 +707,19 @@ FullStats CityInfo::NextTurn() {
 // worst of them is given up first - the same letting-go starvation used to do
 // on its own, which upstream pulled out here so that a burning city could share
 // it. c6e344b16 is the commit that first made the dead stop working.
+// b5adf08db: a city taken by force used to arrive with more people placed than it
+// has souls - every man still standing on a field and every specialist still in a
+// slot came along with it - so it began its new life with negative free
+// population and earned yields for people who were not there. Upstream's answer
+// is a call to this function at the moment the city changes hands.
+// 6934ed0b0: and it must come before the city is handed over rather than after:
+// once another civilization holds the ground, no field answers to this city any
+// more, so the asking found nobody left to send home and the call came to
+// nothing - the same letting-go, only said too late to be heard. TileMap::
+// conquerCity says it at the right moment, before the tiles change hands.
+// af8b30778 in that same function sends home everybody working beyond the
+// innermost ring once the city has fallen, so the count does not run as far
+// wrong here as it did upstream, but the specialists still rode along.
 void CityInfo::unassignExtraPopulation() {
     if (population < 0) population = 0;
     // b8d9e432e: an enemy city spreading over ground of ours leaves whoever was
@@ -719,13 +732,41 @@ void CityInfo::unassignExtraPopulation() {
             if (tile->owner != civInfo->civName) tile->workingCity.clear();
         }
     }
-    while (true) {
+    // 44be2b6d6: a city that has more people placed than it has souls sends its
+    // specialists home before it takes a man off the land - one of whichever kinds
+    // still has anybody in it, picked at random, and only once no specialist is
+    // left does the worst field go. Upstream counted fields alone, so a city that
+    // had slotted every spare soul into a university never touched them and went
+    // on starving with fewer people than it had placed: the "negative population"
+    // the commit speaks of, which showed as yields nobody was earning.
+    while (GetFreePopulation() < 0) {
+        if (GetSpecialistCount() > 0) {
+            // Every kind still holding somebody is eligible, whether those people
+            // are the city's own specialists or slotted into a building
+            // (7b0b0b2f3) - upstream drew from a single set, and a building's
+            // specialists are that set's successors here.
+            std::vector<std::pair<FullStats*, float CivStats::*>> slotted;
+            auto collectSlots = [&slotted](FullStats& stats) {
+                if (stats.science > 0) slotted.emplace_back(&stats, &CivStats::science);
+                if (stats.production > 0) slotted.emplace_back(&stats, &CivStats::production);
+                if (stats.gold > 0) slotted.emplace_back(&stats, &CivStats::gold);
+                if (stats.culture > 0) slotted.emplace_back(&stats, &CivStats::culture);
+            };
+            collectSlots(specialists);
+            for (auto& slottedInBuilding : buildingsSpecialists)
+                collectSlots(slottedInBuilding.second);
+            // Upstream asks for whichever field or specialist regardless of
+            // whether there is one and comes to grief on the nothing; a city with
+            // nothing left to give up simply stops here.
+            if (slotted.empty()) break;
+            const auto picked = slotted[std::rand() % (int)slotted.size()];
+            picked.first->*picked.second -= 1;
+            continue;
+        }
         TileInfo* worstWorked = nullptr;
         double worstRank = 0;
-        int worked = 0;
         for (TileInfo* tile : GetTilesInRange()) {
             if (!tile || tile->workingCity != Name) continue;
-            worked++;
             const double rank = rankTile(tile);
             if (!worstWorked || rank < worstRank) { worstWorked = tile; worstRank = rank; }
         }
@@ -733,7 +774,7 @@ void CityInfo::unassignExtraPopulation() {
         // nothing at all - without this guard a new city, which has not yet
         // spread to any tile beyond its own, tried to cast off a field it had
         // no claim to and fell over.
-        if (worked <= population || !worstWorked) break;
+        if (!worstWorked) break;
         worstWorked->workingCity.clear();
     }
 }
@@ -784,6 +825,19 @@ TileInfo* CityInfo::getNextTileToExpandTo() const {
 // another's ground, and refuses a bad move by doing nothing). It also stopped
 // the barbarians being offered as an introduction in trade, which wants a
 // trading screen the port does not keep. Only the buying itself is ported.
+// 7c0179b26: a city may not acquire a field it does not touch - upstream offers
+// the Acquire button only for a field with one of this city's own fields beside
+// it, so a city cannot reach across ground it does not hold and take what lies
+// beyond. The port offers no such button at all, and the borders it grows by
+// culture already reach only to fields touching ground the civilization owns
+// (5df19a9fb, above), so no field is taken over such a gap here.
+// TODO(7c0179b26): needs the city screen's tile table (src/game/CityScreen.cpp),
+// owned by another area - the check belongs where the button is offered.
+// 26a4a3738: nor a field this very city already holds - upstream's screen would
+// hand a city ground that was already its own, which gave it away and took it
+// back again in the same breath. A field here belongs to the civilization and is
+// worked by one of its cities, and nothing hands one city's field to another, so
+// the case this commit closed never arises.
 bool CityInfo::buyTile(TileInfo* tile) {
     if (!tile || !civInfo) return false;
     const int goldCost = getGoldCostOfTile(tile);

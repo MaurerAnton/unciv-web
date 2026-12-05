@@ -8,6 +8,7 @@
 // This file is header only on purpose: the port may not add new source files to
 // the build, only headers.
 
+#include <algorithm>
 #include <cctype>
 #include <cstdlib>
 #include <map>
@@ -115,6 +116,19 @@ public:
         // Upstream asks whether the enemy belongs to the civilization that owns
         // nothing; a barbarian here simply carries the second owner.
         if (enemy && enemy->owner == kBarbarianOwner) modifiers["vs Barbarians"] = 0.33f;
+        // 3fe6bbeec: a nation whose people are grumbling fights worse - two
+        // percent weaker for every point of happiness it is short of content, on
+        // the attack as much as on the defence. The beating stops at ninety
+        // percent: past forty-five points of unhappiness a soldier swings no
+        // worse than that instead of doing no damage at all. Upstream wrote the
+        // cap the wrong way round in this very commit - reward rather than
+        // punishment - and put it right eight days later in 406fa60f6; the port
+        // takes the cap the way both commits mean it.
+        if (const CivilizationInfo* unhappyCiv = currentCivilization()) {
+            const float happiness = static_cast<float>(unhappyCiv->GetHappinessForNextTurn());
+            if (happiness < 0.0f)
+                modifiers["Unhappiness"] = std::max(0.02f * happiness, -0.9f);
+        }
         return modifiers;
     }
 
@@ -268,6 +282,12 @@ public:
                                             const TileInfo* cityTile = nullptr);
     // Besieging: the city is hurt, the attacker is hurt back, and when the city
     // can hold no more a melee attacker walks in and takes it (conquerCity).
+    // 3fe6bbeec: upstream moved putting the taken city's people back to work in
+    // front of the lines that set its health and empty its culture. Nothing asks
+    // about either of those when it hands the workers their tiles back, so it is
+    // housekeeping rather than a rule; the port's conquerCity (TileMap.cpp, not
+    // owned here) reassigns them where it does already, with no unassign of its
+    // own to move.
     static void attackCity(Unit* attacker, CityInfo* city, TileMap* tileMap);
 
     // 5d00adb7f: carries the fight out. Defined in TileMap.cpp, which is where
