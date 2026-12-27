@@ -398,11 +398,11 @@ void resolveAddCivNotification(
         triggerActions.reserve(actions.size());
         for (const auto& action : actions) {
             if (const auto* locAction = dynamic_cast<const LocationAction*>(action.get())) {
-                triggerActions.push_back(TriggerNotificationAction::location(
+                triggerActions.push_back(TriggerNotificationAction::makeLocation(
                     TriggerHexCoord{locAction->location().x, locAction->location().y}));
             } else if (const auto* mapUnitAction =
                            dynamic_cast<const MapUnitAction*>(action.get())) {
-                triggerActions.push_back(TriggerNotificationAction::mapUnit(
+                triggerActions.push_back(TriggerNotificationAction::makeMapUnit(
                     TriggerHexCoord{mapUnitAction->location().x, mapUnitAction->location().y},
                     mapUnitAction->id()));
             }

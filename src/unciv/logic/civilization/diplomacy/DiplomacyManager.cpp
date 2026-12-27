@@ -9,6 +9,7 @@
 #include "unciv/logic/civilization/diplomacy/Demand.hpp"
 #include "unciv/logic/civilization/diplomacy/DiplomacyFunctions.hpp"
 #include "unciv/logic/civilization/managers/ReligionManager.hpp"
+#include "unciv/logic/civilization/managers/TechManager.hpp"
 #include "unciv/logic/civilization/managers/UnitManager.hpp"
 #include "unciv/logic/map/mapunit/MapUnit.hpp"
 #include "unciv/logic/map/tile/Tile.hpp"

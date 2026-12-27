@@ -341,12 +341,8 @@ void resolveAddCivNotification(
         triggerActions.reserve(actions.size());
         for (const auto& action : actions) {
             if (const auto* locAction = dynamic_cast<const LocationAction*>(action.get())) {
-                triggerActions.push_back(TriggerNotificationAction::location(
+                triggerActions.push_back(TriggerNotificationAction::makeLocation(
                     TriggerHexCoord{locAction->location().x, locAction->location().y}));
-            } else if (const auto* pediaAction =
-                           dynamic_cast<const CivilopediaAction*>(action.get())) {
-                triggerActions.push_back(
-                    TriggerNotificationAction::civilopedia(pediaAction->link()));
             }
         }
         unitHooks.addCivNotification(

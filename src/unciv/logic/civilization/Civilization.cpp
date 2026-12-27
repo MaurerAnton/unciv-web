@@ -686,7 +686,13 @@ void Civilization::rebindInternalPointers() noexcept {
     if (tech.civInfo != nullptr) tech.civInfo = this;
     if (policies.civInfo != nullptr) policies.civInfo = this;
     if (civConstructions.civInfo != nullptr) civConstructions.civInfo = this;
-    if (questManager.civInfo != nullptr) questManager.civInfo = this;
+    if (questManager.isCivInitialized()) {
+        try {
+            questManager.setTransients(this);
+        } catch (...) {
+            // Preserve noexcept contract if GameInfo/runtime hooks are unavailable during rebinding.
+        }
+    }
     if (religionManager.civInfo != nullptr) religionManager.civInfo = this;
     if (goldenAges.civInfo != nullptr) goldenAges.civInfo = this;
     if (greatPeople.civInfo != nullptr) greatPeople.civInfo = this;
@@ -1396,7 +1402,7 @@ std::vector<const models::ruleset::unique::Unique*> Civilization::getTriggeredUn
     };
 
     if (nationPtr_ != nullptr) {
-        appendAll(nationPtr_->uniqueMap.getAllUniques());
+        appendAll(nationPtr_->uniqueMap().getAllUniques());
     }
     if (!ignoreCities) {
         for (const auto& cityPtr : cities) {
@@ -1410,14 +1416,14 @@ std::vector<const models::ruleset::unique::Unique*> Civilization::getTriggeredUn
     }
     appendAll(policies.policyUniques.getAllUniques());
     appendAll(tech.techUniques.getAllUniques());
-    appendAll(getEra().uniqueMap.getAllUniques());
+    appendAll(getEra().uniqueMap().getAllUniques());
     for (const auto& csMap : cache.cityStateBonusUniqueMaps()) {
         if (csMap) {
             appendAll(csMap->getAllUniques());
         }
     }
     if (gameInfo != nullptr) {
-        appendAll(gameInfo->getGlobalUniques().uniqueMap.getAllUniques());
+        appendAll(gameInfo->getGlobalUniques().uniqueMap().getAllUniques());
         for (const auto& [name, project] : gameInfo->internationalProjects) {
             if (project.isConstructed()) {
                 appendAll(project.projectUniqueMap.getAllUniques());
@@ -1477,7 +1483,7 @@ void Civilization::forEachTriggeredUnique(
     };
 
     if (nationPtr_ != nullptr) {
-        nationPtr_->uniqueMap.forEachUnique(uniqueFilter, listOp);
+        nationPtr_->uniqueMap().forEachUnique(uniqueFilter, listOp);
     }
     if (!ignoreCities) {
         for (const auto& cityPtr : cities) {
@@ -1492,14 +1498,14 @@ void Civilization::forEachTriggeredUnique(
     }
     policies.policyUniques.forEachUnique(uniqueFilter, listOp);
     tech.techUniques.forEachUnique(uniqueFilter, listOp);
-    getEra().uniqueMap.forEachUnique(uniqueFilter, listOp);
+    getEra().uniqueMap().forEachUnique(uniqueFilter, listOp);
     for (const auto& csMap : cache.cityStateBonusUniqueMaps()) {
         if (csMap) {
             csMap->forEachUnique(uniqueFilter, listOp);
         }
     }
     if (gameInfo != nullptr) {
-        gameInfo->getGlobalUniques().uniqueMap.forEachUnique(uniqueFilter, listOp);
+        gameInfo->getGlobalUniques().uniqueMap().forEachUnique(uniqueFilter, listOp);
         for (const auto& [name, project] : gameInfo->internationalProjects) {
             if (project.isConstructed()) {
                 project.projectUniqueMap.forEachUnique(uniqueFilter, listOp);
@@ -2116,7 +2122,7 @@ bool Civilization::hasStatToBuy(models::stats::Stat stat, int price) const {
 
 void Civilization::addStats(const models::stats::Stats& statsToAdd) {
     for (const auto& entry : statsToAdd.asSequence()) {
-        addStat(entry.stat, static_cast<int>(entry.value));
+        addStat(entry.key, static_cast<int>(entry.value));
     }
 }
 
@@ -2308,7 +2314,7 @@ void Civilization::destroy(std::optional<map::HexCoord> notificationLocation) {
             std::vector<std::shared_ptr<NotificationAction>> actions;
             if (notificationLocation.has_value()) {
                 const auto& tile = gameInfo->tileMap[*notificationLocation];
-                const auto shownImp = tile.getShownImprovement(*civPtr);
+                const auto shownImp = tile.getShownImprovement(civPtr.get());
                 if (tile.isVisible(*civPtr) ||
                     (tile.isExplored(*civPtr) && shownImp.has_value() &&
                      *shownImp == Constants::cityCenter)) {

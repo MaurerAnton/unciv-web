@@ -3132,14 +3132,14 @@ void GameInfo::registerRuntimeHooks() {
         if (!h.getInternationalProjectCost) {
             h.getInternationalProjectCost =
                 [](const GameInfo& gi, const std::string& name) -> std::optional<int> {
-                    if (const auto* p = gi.getInternationalProject(name)) return p->getCost();
+                    if (const auto* p = gi.getInternationalProject(std::string_view(name))) return p->getCost();
                     return std::nullopt;
                 };
         }
         if (!h.isInternationalProjectCompletedAndClaimed) {
             h.isInternationalProjectCompletedAndClaimed =
                 [](const GameInfo& gi, const std::string& name) {
-                    const auto* p = gi.getInternationalProject(name);
+                    const auto* p = gi.getInternationalProject(std::string_view(name));
                     return p != nullptr && p->isConstructed() && p->isClaimed;
                 };
         }
@@ -4632,7 +4632,7 @@ void GameInfo::registerRuntimeHooks() {
         if (!h.getGameInfoCities) h.getGameInfoCities = [](const GameInfo& gi) { return gi.getCities(); };
         if (!h.getGameInfoInternationalProject) {
             h.getGameInfoInternationalProject = [](GameInfo& gi, const std::string& name) {
-                return gi.getInternationalProject(name);
+                return gi.getInternationalProject(std::string_view(name));
             };
         }
         if (!h.getOrCreateGameInfoInternationalProject) {

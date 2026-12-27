@@ -435,7 +435,7 @@ LocalDate LocalDate::of(int year, int month, int day) {
 }
 
 LocalDate LocalDate::of(int year, Month month, int day) {
-    return of(year, monthValue(month), day);
+    return of(year, unciv::logic::monthValue(month), day);
 }
 
 LocalDate LocalDate::ofEpochDay(std::int64_t epochDay) noexcept {

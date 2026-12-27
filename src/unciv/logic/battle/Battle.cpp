@@ -702,11 +702,11 @@ void resolveAddCivNotification(
         triggerActions.reserve(actions.size());
         for (const auto& action : actions) {
             if (const auto* locAction = dynamic_cast<const LocationAction*>(action.get())) {
-                triggerActions.push_back(TriggerNotificationAction::location(
+                triggerActions.push_back(TriggerNotificationAction::makeLocation(
                     TriggerHexCoord{locAction->location().x, locAction->location().y}));
             } else if (const auto* mapUnitAction =
                            dynamic_cast<const MapUnitAction*>(action.get())) {
-                triggerActions.push_back(TriggerNotificationAction::mapUnit(
+                triggerActions.push_back(TriggerNotificationAction::makeMapUnit(
                     TriggerHexCoord{mapUnitAction->location().x, mapUnitAction->location().y},
                     mapUnitAction->id()));
             }
@@ -2266,8 +2266,8 @@ bool Battle::doWithdrawFromMeleeAbility(const MapUnitCombatant& attacker,
     const std::string defenderName = defender.getName();
     const std::string notificationString =
         "[" + defenderName + "] withdrew from a [" + attackerName + "]";
-    const auto locations =
-        LocationAction::toActions({toTile->position, attacker.getTile().position});
+    const auto locations = LocationAction::toActions(
+        std::vector<map::HexCoord>{toTile->position, attacker.getTile().position});
     resolveAddCivNotification(
         defender.getCivInfo(),
         notificationString,
@@ -2306,7 +2306,8 @@ void Battle::doDestroyImprovementsAbility(const MapUnitCombatant& attacker,
             defender.getCivInfo(),
             "An enemy [" + baseUnitName + "] has destroyed our tile improvement [" +
                 currentTileImprovement->name + "]",
-            LocationAction::toActions({attackedTile.position, attacker.getTile().position}),
+            LocationAction::toActions(
+                std::vector<map::HexCoord>{attackedTile.position, attacker.getTile().position}),
             NotificationCategory::War,
             {baseUnitName, NotificationIcon::War});
     }

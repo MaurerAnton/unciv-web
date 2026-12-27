@@ -220,7 +220,7 @@ void resolveAddCivNotification(
         triggerActions.reserve(actions.size());
         for (const auto& action : actions) {
             if (const auto* locAction = dynamic_cast<const LocationAction*>(action.get())) {
-                triggerActions.push_back(TriggerNotificationAction::location(
+                triggerActions.push_back(TriggerNotificationAction::makeLocation(
                     TriggerHexCoord{locAction->location().x, locAction->location().y}));
             }
         }
@@ -305,7 +305,8 @@ void AirInterception::airSweep(const MapUnitCombatant& attacker, Tile& attackedT
     for (MapUnit* interceptor : potentialInterceptors) {
         // No chance for Interceptor to miss (unlike regular Interception). Always want to deal damage.
         const auto locations = LocationAction::toActions(
-            {interceptor->getTile().position, attackerUnit.getTile().position});
+            std::vector<map::HexCoord>{interceptor->getTile().position,
+                                       attackerUnit.getTile().position});
         interceptor->attacksThisTurn++; // even if you miss, you took the shot
 
         if (!interceptor->getBaseUnit().isAirUnit()) {
@@ -344,7 +345,7 @@ void AirInterception::airSweep(const MapUnitCombatant& attacker, Tile& attackedT
         Battle::addXp(attackerMut, 5, interceptorCombatant);
 
         const auto locationsInterceptorUnknown = LocationAction::toActions(
-            {attackedTile.position, attackerUnit.getTile().position});
+            std::vector<map::HexCoord>{attackedTile.position, attackerUnit.getTile().position});
 
         addAirSweepInterceptionNotifications(
             attackerMut,
@@ -538,7 +539,8 @@ void AirInterception::addInterceptionNotifications(
     const std::string damageStr = std::to_string(damage);
 
     const auto locations = LocationAction::toActions(
-        {interceptor.getTile().position, attacker.getUnit().getTile().position});
+        std::vector<map::HexCoord>{interceptor.getTile().position,
+                                   attacker.getUnit().getTile().position});
 
     std::string attackerText;
     if (!attacker.isDefeated()) {

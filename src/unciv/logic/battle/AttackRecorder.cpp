@@ -169,7 +169,7 @@ AttackRecorder::ParticipantState& AttackRecorder::getOrCreateParticipantState(
         return *existing;
     }
 
-    AttackParticipant record(MapUnitCombatant(unit));
+    AttackParticipant record{MapUnitCombatant(unit)};
     attack.targets.push_back(std::move(record));
 
     ParticipantState created;

@@ -1109,7 +1109,7 @@ void CityStateFunctions::holdElections() {
     Civilization* allyCiv = resolveCivAllyCiv(civ);
     const std::string civName = resolveCivName(civ);
     const std::string winnerName = resolveCivName(winner);
-    const auto locationActions = LocationAction::toActions({capital->location});
+    const auto locationActions = LocationAction::toActions(std::vector<map::HexCoord>{capital->location});
 
     // Winning civ gains 20 influence; other known major civs lose up to 5 influence, floored at 0.
     const auto knownCivs = resolveCivKnownCivs(civ);
@@ -1230,8 +1230,8 @@ void CityStateFunctions::giveGreatPersonToPatron(Civilization& receivingCiv) {
         return;
     }
 
-    const auto locations =
-        LocationAction::toActions({placedUnit->getTile().position, csCapital->location});
+    const auto locations = LocationAction::toActions(
+        std::vector<map::HexCoord>{placedUnit->getTile().position, csCapital->location});
     const std::string civName = resolveCivName(civ);
     invokeAddCivNotification(receivingCiv,
                              "[" + civName + "] gave us a [" + giftedUnit->name + "] as a gift!",
@@ -1685,7 +1685,7 @@ void CityStateFunctions::diplomaticMarriage(Civilization& otherCiv) {
         throw std::logic_error("CityStateFunctions::diplomaticMarriage: city-state has no capital");
     }
     const map::HexCoord notificationLocation = capital->location;
-    const auto locationActions = LocationAction::toActions({notificationLocation});
+    const auto locationActions = LocationAction::toActions(std::vector<map::HexCoord>{notificationLocation});
     const std::string civName = resolveCivName(civ);
     const std::string otherCivName = resolveCivName(otherCiv);
     const std::vector<std::string> icons = {civName, NotificationIcon::Diplomacy, otherCivName};
@@ -1747,7 +1747,7 @@ void CityStateFunctions::hostileTakeover(Civilization& otherCiv) {
         throw std::logic_error("CityStateFunctions::hostileTakeover: city-state has no capital");
     }
     const map::HexCoord notificationLocation = capital->location;
-    const auto locationActions = LocationAction::toActions({notificationLocation});
+    const auto locationActions = LocationAction::toActions(std::vector<map::HexCoord>{notificationLocation});
     const std::string civName = resolveCivName(civ);
     const std::string otherCivName = resolveCivName(otherCiv);
     const std::vector<std::string> icons = {civName, NotificationIcon::Diplomacy, otherCivName};
@@ -2505,7 +2505,7 @@ void CityStateFunctions::askForUnitGifts(const Civilization& attacker) {
 
     const std::string civName = resolveCivName(civ);
     const std::string attackerName = resolveCivName(attacker);
-    const auto locationActions = LocationAction::toActions({capital->location});
+    const auto locationActions = LocationAction::toActions(std::vector<map::HexCoord>{capital->location});
 
     for (Civilization* thirdCiv : resolveCivKnownCivs(civ)) {
         if (thirdCiv == nullptr || thirdCiv == &attacker || !resolveIsCivAlive(*thirdCiv) ||
