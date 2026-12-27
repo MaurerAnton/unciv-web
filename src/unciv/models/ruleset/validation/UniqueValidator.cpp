@@ -380,17 +380,12 @@ void UniqueValidator::populateFilteringUniqueHashsets() {
         if (unitType == nullptr) {
             continue;
         }
-        if constexpr (std::is_base_of_v<unique::IHasUniques,
-                                        std::remove_cv_t<std::remove_pointer_t<decltype(unitType)>>>) {
-            addToHashsets(*unitType);
-        } else {
-            std::vector<unique::Unique> parsed;
-            parsed.reserve(unitType->uniques.size());
-            for (const std::string& raw : unitType->uniques) {
-                parsed.emplace_back(raw, unique::UniqueTarget::UnitType, unitType->name);
-            }
-            addUniquesToHashsets(parsed);
+        std::vector<unique::Unique> parsed;
+        parsed.reserve(unitType->uniques.size());
+        for (const std::string& raw : unitType->uniques) {
+            parsed.emplace_back(raw, unique::UniqueTarget::UnitType, unitType->name);
         }
+        addUniquesToHashsets(parsed);
     }
 
     for (const auto& [name, csTypeEntry] : ruleset.cityStateTypes) {
@@ -399,17 +394,12 @@ void UniqueValidator::populateFilteringUniqueHashsets() {
         if (csType == nullptr) {
             continue;
         }
-        if constexpr (std::is_base_of_v<unique::IHasUniques,
-                                        std::remove_cv_t<std::remove_pointer_t<decltype(csType)>>>) {
-            addToHashsets(*csType);
-        } else {
-            std::vector<unique::Unique> parsed;
-            parsed.reserve(csType->uniques.size());
-            for (const std::string& raw : csType->uniques) {
-                parsed.emplace_back(raw, unique::UniqueTarget::CityState, csType->name);
-            }
-            addUniquesToHashsets(parsed);
+        std::vector<unique::Unique> parsed;
+        parsed.reserve(csType->uniques.size());
+        for (const std::string& raw : csType->uniques) {
+            parsed.emplace_back(raw, unique::UniqueTarget::CityState, csType->name);
         }
+        addUniquesToHashsets(parsed);
     }
 }
 
