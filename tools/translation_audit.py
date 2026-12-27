@@ -46,7 +46,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Audit Unciv Kotlin -> C++20 translation coverage.")
     parser.add_argument("--manifest", default="tools/upstream_manifest.json")
     parser.add_argument("--strict", action="store_true",
-                        help="Fail unless 100% of manifest files exist and 0 forbidden stubs are found.")
+                        help="Fail unless 100%% of manifest files exist and 0 forbidden stubs are found.")
     parser.add_argument("--package", default="",
                         help="Filter report to packages starting with this prefix.")
     parser.add_argument("--missing-limit", type=int, default=25,

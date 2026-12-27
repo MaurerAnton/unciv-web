@@ -15,14 +15,16 @@ Color::Color(std::uint32_t rgba) {
 
 std::uint32_t Color::rgba8888() const {
     auto c = [](float v) -> std::uint32_t {
-        return static_cast<std::uint32_t>(MathUtils::clamp(std::lround(v * 255.0f), 0L, 255L));
+        return static_cast<std::uint32_t>(
+            MathUtils::clamp(static_cast<int>(std::lround(v * 255.0f)), 0, 255));
     };
     return (c(r) << 24) | (c(g) << 16) | (c(b) << 8) | c(a);
 }
 
 std::uint32_t Color::rgb888() const {
     auto c = [](float v) -> std::uint32_t {
-        return static_cast<std::uint32_t>(MathUtils::clamp(std::lround(v * 255.0f), 0L, 255L));
+        return static_cast<std::uint32_t>(
+            MathUtils::clamp(static_cast<int>(std::lround(v * 255.0f)), 0, 255));
     };
     return (c(r) << 16) | (c(g) << 8) | c(b);
 }

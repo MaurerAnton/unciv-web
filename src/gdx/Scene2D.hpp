@@ -445,7 +445,8 @@ public:
         std::shared_ptr<Drawable> background;
     };
 
-    explicit Label(std::string text = "", LabelStyle style = {});
+    explicit Label(std::string text = "");
+    Label(std::string text, LabelStyle style);
     const std::string& getText() const { return text_; }
     void setText(std::string t) { text_ = std::move(t); invalidateHierarchy(); }
     void setAlignment(int align) { labelAlign_ = align; }
@@ -515,7 +516,8 @@ public:
         Color fontColor = Color::WHITE;
         Color disabledFontColor = Color::GRAY;
     };
-    explicit TextButton(const std::string& text = "", TextButtonStyle style = {});
+    explicit TextButton(const std::string& text = "");
+    TextButton(const std::string& text, TextButtonStyle style);
     void setText(const std::string& text) { if (label_) label_->setText(text); }
     const std::string& getText() const { return label_->getText(); }
     std::shared_ptr<Label> getLabel() const { return label_; }

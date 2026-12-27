@@ -551,6 +551,8 @@ void Table::draw(SpriteBatch& batch, float parentAlpha) {
     Group::draw(batch, parentAlpha);
 }
 
+Label::Label(std::string text) : Label(std::move(text), LabelStyle{}) {}
+
 Label::Label(std::string text, LabelStyle style)
     : text_(std::move(text)), style_(std::move(style)) {
     setSize(getPrefWidth(), getPrefHeight());
@@ -588,6 +590,8 @@ void Button::draw(SpriteBatch& batch, float parentAlpha) {
     if (bg) bg->draw(batch, x_, y_, width_, height_);
     Table::draw(batch, parentAlpha);
 }
+
+TextButton::TextButton(const std::string& text) : TextButton(text, TextButtonStyle{}) {}
 
 TextButton::TextButton(const std::string& text, TextButtonStyle style)
     : Button(style), tbStyle_(std::move(style)) {
