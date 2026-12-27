@@ -60,7 +60,7 @@ else()
 
     # What the page may call, and how the game's own json data reaches it.
     target_link_options(unciv_web PRIVATE
-        "SHELL:-sEXPORTED_FUNCTIONS=_unciv_new_game,_unciv_state,_unciv_next_turn,_unciv_constructions,_unciv_set_production,_unciv_buy,_unciv_move_unit,_unciv_do_action,_unciv_attack_targets,_unciv_attack,_unciv_techs,_unciv_choose_tech,_unciv_policies,_unciv_adopt_policy,_unciv_difficulties,_unciv_set_difficulty,_unciv_city,_unciv_save,_unciv_load,_malloc,_free"
+        "SHELL:-sEXPORTED_FUNCTIONS=_unciv_new_game,_unciv_new_game_ex,_unciv_state,_unciv_next_turn,_unciv_constructions,_unciv_set_production,_unciv_buy,_unciv_move_unit,_unciv_reachable_tiles,_unciv_do_action,_unciv_worker_improvements,_unciv_build_improvement,_unciv_unit_promotions,_unciv_promote_unit,_unciv_attack_targets,_unciv_attack,_unciv_attack_city,_unciv_city_bombard_targets,_unciv_city_bombard,_unciv_buy_tile,_unciv_toggle_tile_work,_unciv_assign_specialist,_unciv_toggle_raze,_unciv_techs,_unciv_choose_tech,_unciv_policies,_unciv_adopt_policy,_unciv_pick_great_person,_unciv_diplomacy,_unciv_diplomacy_action,_unciv_civilizations,_unciv_difficulties,_unciv_set_difficulty,_unciv_city,_unciv_save,_unciv_load,_unciv_continue_game,_malloc,_free"
         "SHELL:-sEXPORTED_RUNTIME_METHODS=cwrap,ccall,UTF8ToString,lengthBytesUTF8,stringToUTF8"
         "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/data/jsons@data/jsons"
         "SHELL:-sALLOW_MEMORY_GROWTH=1"
