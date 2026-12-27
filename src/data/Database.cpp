@@ -108,6 +108,11 @@ bool Database::loadFromDirectory(const std::string& path) {
                 data.passable = !item.value("Impassable", false);
                 data.defenceBonus = item.value("DefenceBonus", 0.0f);
                 data.validTerrains = item.value("Terrains", std::vector<std::string>());
+                data.removeTech = item.value("RemoveTech", "");
+                data.removeTime = item.value("RemoveTime", 0);
+                if (item.contains("RemoveYield") && item["RemoveYield"].is_object()) {
+                    data.removeProduction = item["RemoveYield"].value("Production", 0);
+                }
                 features[data.name] = data;
             }
         }
@@ -251,10 +256,18 @@ bool Database::loadFromDirectory(const std::string& path) {
                 data.description = item.value("Description", "");
                 data.era = item.value("Era", 0);
 
-                data.resourceRequired = item.value("ResourceRequired", false);
+                if (item.contains("ResourceRequired") && item["ResourceRequired"].is_boolean()) {
+                    data.resourceRequired = item["ResourceRequired"].get<bool>();
+                } else {
+                    data.resourceRequired = false;
+                }
                 data.resourceBoostingBuilding =
                     item.value("ResourceBoostingBuilding", data.resourceRequired);
-                data.requiredResource = item.value("ResourceRequired", item.value("RequiredResource", ""));
+                if (item.contains("ResourceRequired") && item["ResourceRequired"].is_string()) {
+                    data.requiredResource = item["ResourceRequired"].get<std::string>();
+                } else {
+                    data.requiredResource = item.value("RequiredResource", "");
+                }
                 data.requiredNearbyImprovedResources = item.value(
                     "RequiredNearbyImprovedResources", std::vector<std::string>());
                 if (data.requiredNearbyImprovedResources.empty())
@@ -517,6 +530,22 @@ bool Database::loadFromDirectory(const std::string& path) {
     } else {
         std::cerr << "Failed to load Difficulties.json" << std::endl;
         success = false;
+    }
+
+    // Unit promotions (optional file so older data directories keep working).
+    JsonLoader promotionLoader;
+    if (promotionLoader.load(path + "/UnitPromotions.json")) {
+        for (const auto& item : promotionLoader.getAll()) {
+            if (!item.is_object()) continue;
+            PromotionData data;
+            data.name = item.value("name", item.value("Name", ""));
+            if (data.name.empty()) continue;
+            data.effect = item.value("effect", item.value("Effect", ""));
+            data.prerequisites = item.value("prerequisites", std::vector<std::string>());
+            data.unitTypes = item.value("unitTypes", std::vector<std::string>());
+            data.uniques = item.value("uniques", std::vector<std::string>());
+            promotions[data.name] = std::move(data);
+        }
     }
 
     return success;

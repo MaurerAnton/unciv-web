@@ -64,6 +64,11 @@ add_library(unciv_models
     models/TileInfo.cpp
     models/TileMap.hpp
     models/TileMap.cpp
+    models/Promotion.hpp
+    models/Diplomacy.hpp
+    models/Diplomacy.cpp
+    models/GameInfo.hpp
+    models/GameInfo.cpp
 )
 
 target_link_libraries(unciv_models PUBLIC unciv_core ${JSON_LIBRARIES})

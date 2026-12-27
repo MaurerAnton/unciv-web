@@ -8,7 +8,9 @@
 #include "models/TileImprovement.hpp"
 #include "models/Unit.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <iomanip>
 #include <sstream>
 
 namespace unciv {
@@ -71,21 +73,32 @@ TileImprovement* TileInfo::GetTileImprovement() const {
 }
 
 CityInfo* TileInfo::GetCity() const {
-    // Upstream: WorkingCity is null for tiles no city works, and the city is the
-    // one whose Name matches. Falls back to the owning city tile search so that
-    // tiles claimed before this change still resolve.
-    if (!civInfo) return nullptr;
-    if (!workingCity.empty()) {
-        for (auto& city : civInfo->Cities) {
-            if (city->Name == workingCity) return city.get();
+    // Check the owning civilization first, then fall back across all civilizations
+    // on the map so rival city centers always resolve cleanly.
+    auto findInCiv = [&](CivilizationInfo* civ) -> CityInfo* {
+        if (!civ) return nullptr;
+        if (!workingCity.empty()) {
+            for (auto& city : civ->Cities) {
+                if (city && city->Name == workingCity) return city.get();
+            }
         }
-    }
-    for (auto& city : civInfo->Cities) {
-        if ((int)city->cityLocation.x == x && (int)city->cityLocation.y == y) return city.get();
-    }
-    for (auto& city : civInfo->Cities) {
-        for (const auto& location : city->CityTileLocations) {
-            if ((int)location.x == x && (int)location.y == y) return city.get();
+        for (auto& city : civ->Cities) {
+            if (city && (int)city->cityLocation.x == x && (int)city->cityLocation.y == y) return city.get();
+        }
+        for (auto& city : civ->Cities) {
+            if (!city) continue;
+            for (const auto& location : city->CityTileLocations) {
+                if ((int)location.x == x && (int)location.y == y) return city.get();
+            }
+        }
+        return nullptr;
+    };
+
+    if (CityInfo* found = findInCiv(civInfo)) return found;
+    if (civInfo && civInfo->tileMap) {
+        for (CivilizationInfo* other : civInfo->tileMap->civilizations) {
+            if (other == civInfo) continue;
+            if (CityInfo* found = findInCiv(other)) return found;
         }
     }
     return nullptr;
@@ -106,14 +119,12 @@ bool TileInfo::HasViewableResource() const {
 FullStats TileInfo::GetTileStats() const { return GetTileStats(GetCity()); }
 
 bool TileInfo::HasIdleUnit(int owner) const {
-    bool anyUnitHere = false;
     for (int unitId : unitIds) {
         Unit* unit = UnitRegistry::instance().findById(unitId);
         if (!unit) continue;
         // a72c1c7d9: a unit belonging to somebody else is none of our business,
         // even when it is standing still.
         if (unit->owner != owner) continue;
-        anyUnitHere = true;
         if (unit->movesLeft <= 0) continue;
         if (NameEquals(unit->getName(), "Worker") && !improvementInProgress.empty()) continue;
         return true;
@@ -152,10 +163,16 @@ FullStats TileInfo::GetTileStats(const CityInfo* city) const {
         // together; it gives what a mine gives and no more until somebody finds
         // the iron.
         if (HasViewableResource() && tileResource && !tileResource->improvement.empty() &&
-            tileResource->improvement == tileImprovement->name)
-            stats.add(tileResource->improvementStats);
-        else
+            tileResource->improvement == tileImprovement->name) {
+            const FullStats& resStats = tileResource->improvementStats;
+            const bool hasCustomResStats =
+                resStats.food != 0 || resStats.production != 0 || resStats.gold != 0 ||
+                resStats.science != 0 || resStats.culture != 0 || resStats.faith != 0;
+            if (hasCustomResStats) stats.add(resStats);
+            else addYields(stats, tileImprovement);
+        } else {
             addYields(stats, tileImprovement);
+        }
 
         if (!tileImprovement->improvingTech.empty() && civInfo &&
             civInfo->Tech.IsResearched(tileImprovement->improvingTech))
@@ -195,39 +212,95 @@ bool TileInfo::CanBuildImprovement(TileImprovement* improvement) const {
     if (!improvement) return false;
     // 3f20e9b82: nothing may be built in the middle of a city.
     if (IsCityCenter()) return false;
-    // 0b4542ff7: whatever already stands here may not be built again - checked
-    // before everything else, since a resource improvement is its own terrain.
+    if (!isPassable() || isWater()) return false;
+    // Ruins and great person improvements are never built by regular workers.
+    if (improvement->name == "IMPROVEMENT_ANCIENT_RUINS" ||
+        improvement->name == "IMPROVEMENT_CITY_RUINS") return false;
+    for (const std::string& ab : improvement->abilities) {
+        if (ab == "GREAT_PERSON_IMPROVEMENT" || ab == "WATER_IMPROVEMENT") return false;
+    }
+    // 0b4542ff7: whatever already stands here may not be built again.
     if (!improvement->name.empty() && improvement->name == this->improvement) return false;
     if (!improvement->requiredTech.empty() &&
         !(civInfo && civInfo->Tech.IsResearched(improvement->requiredTech))) return false;
 
-    Terrain* topTerrain = GetLastTerrain();
-    if (!topTerrain) return true;
-
-    // 6a73c3f37: a road may be laid through forest and jungle, which are
-    // unbuildable for every other improvement - so this is checked first.
+    // 6a73c3f37: a road or railroad may be laid through forest, jungle, and marsh.
     if (improvement->type == "IMPROVEMENT_ROAD" && roadStatus == RoadStatus::None) return true;
     if (improvement->type == "IMPROVEMENT_RAILROAD" && roadStatus != RoadStatus::Railroad) return true;
+    if (improvement->type == "IMPROVEMENT_ROAD" || improvement->type == "IMPROVEMENT_RAILROAD") return false;
 
-    if (!topTerrain->unbuildable) {
-        for (const auto& terrainName : improvement->terrains) {
-            if (terrainName == topTerrain->name) return true;
+    Terrain* featureTerrain = GetTerrainFeature();
+    const bool hasFeature = featureTerrain != nullptr;
+    if (hasFeature && featureTerrain->unbuildable) {
+        // Feature tiles (Forest, Jungle, Marsh) only accept improvements that
+        // explicitly allow this feature (Lumber Mill, Camp, Trading Post, Plantation).
+        const bool featureAllowed = std::find(improvement->features.begin(),
+                                              improvement->features.end(),
+                                              feature) != improvement->features.end();
+        if (!featureAllowed) return false;
+        // Resource-specific improvements (Camp, Plantation, Pasture) require a matching
+        // viewable resource; Lumber Mill and Trading Post can be placed on any Forest/Jungle.
+        if (improvement->name == "IMPROVEMENT_LUMBER_MILL" ||
+            improvement->name == "IMPROVEMENT_TRADING_POST" ||
+            improvement->name == "IMPROVEMENT_FORT") {
+            return true;
         }
-    } else return false;
+        if (!HasViewableResource()) return false;
+        TileResource* tileResource = GetTileResource();
+        return tileResource && tileResource->improvement == improvement->name;
+    }
 
-    // 0b4542ff7: only a resource this civilization can actually see may be
-    // improved - an invisible one gives no hint of what should go here.
-    if (!HasViewableResource()) return false;
-    TileResource* tileResource = GetTileResource();
-    return tileResource && tileResource->improvement == improvement->name;
+    // Resource-specific improvements require the matching viewable resource unless
+    // the improvement is a general terrain improvement (Farm, Mine, Trading Post, Fort).
+    if (HasViewableResource()) {
+        TileResource* tileResource = GetTileResource();
+        if (tileResource && tileResource->improvement == improvement->name) return true;
+    }
+
+    const bool isResourceOnly = !improvement->resources.empty() &&
+                                improvement->name != "IMPROVEMENT_FARM" &&
+                                improvement->name != "IMPROVEMENT_MINE";
+    if (isResourceOnly) return false;
+
+    for (const auto& terrainName : improvement->terrains) {
+        if (terrainName == terrain) return true;
+    }
+    return false;
 }
 
-bool TileInfo::CanBuildImprovement(const std::string& improvementName) const {
+bool TileInfo::CanBuildImprovementFor(const std::string& improvementName,
+                                      const CivilizationInfo* civ) const {
     if (improvementName.empty()) return false;
+    if (IsCityCenter() || !isPassable() || isWater()) return false;
+
+    // Synthetic feature removal actions: "Remove Forest", "Remove Jungle", "Remove Marsh".
+    if (improvementName.rfind("Remove ", 0) == 0) {
+        const std::string targetFeature =
+            improvementName == "Remove Forest" ? "FEATURE_FOREST" :
+            improvementName == "Remove Jungle" ? "FEATURE_JUNGLE" :
+            improvementName == "Remove Marsh"  ? "FEATURE_MARSH"  : "";
+        if (targetFeature.empty() || feature != targetFeature) return false;
+        const Terrain* feat = GetTerrainFeature();
+        if (!feat) return false;
+        if (!feat->removeTech.empty() && !(civ && civ->Tech.IsResearched(feat->removeTech)))
+            return false;
+        return true;
+    }
+
     const auto& improvements = GameBasics::instance().improvements;
     const auto it = improvements.find(improvementName);
     if (it == improvements.end()) return false;
-    return CanBuildImprovement(it->second.get());
+    // Temporarily evaluate with the requesting civilization's tech tree.
+    TileInfo* self = const_cast<TileInfo*>(this);
+    CivilizationInfo* prevCiv = self->civInfo;
+    if (civ) self->civInfo = const_cast<CivilizationInfo*>(civ);
+    const bool ok = CanBuildImprovement(it->second.get());
+    self->civInfo = prevCiv;
+    return ok;
+}
+
+bool TileInfo::CanBuildImprovement(const std::string& improvementName) const {
+    return CanBuildImprovementFor(improvementName, civInfo);
 }
 
 bool TileInfo::IsImproved() const {
@@ -238,11 +311,23 @@ void TileInfo::StartWorkingOnImprovement(TileImprovement* improvement) {
     if (!improvement) return;
     improvementInProgress = improvement->name;
     // f7e7506b7: what a worker needs is not always what it says on the tin.
-    turnsToImprovement = improvement->GetTurnsToBuild(civInfo);
-    // 10bfdfc8b: a worker sent out to build something is awake again - the order
-    // that had him sleeping is taken off him, as it is when he is given any
-    // other order. Upstream takes it off when the improvement is picked out of
-    // its list; the port is asked for the work directly, so it goes with it.
+    turnsToImprovement = std::max(1, improvement->GetTurnsToBuild(civInfo));
+    // 10bfdfc8b: a worker sent out to build something is awake again.
+    for (int unitId : unitIds) {
+        Unit* unit = UnitRegistry::instance().findById(unitId);
+        if (unit && unit->action == "sleep") unit->action.clear();
+    }
+}
+
+void TileInfo::StartRemovingFeature(const std::string& actionName, const CivilizationInfo* civ) {
+    Terrain* feat = GetTerrainFeature();
+    if (!feat) return;
+    improvementInProgress = actionName;
+    float turns = static_cast<float>(feat->removeTime > 0 ? feat->removeTime : 3);
+    if (civ && civ->HasBuildingUnique("Worker construction increased 25%, provides 2 free workers"))
+        turns *= 0.75f;
+    if (civ && civ->hasPolicy("Citizenship")) turns *= 0.75f;
+    turnsToImprovement = std::max(1, static_cast<int>(std::lround(turns)));
     for (int unitId : unitIds) {
         Unit* unit = UnitRegistry::instance().findById(unitId);
         if (unit && unit->action == "sleep") unit->action.clear();
@@ -266,7 +351,35 @@ void TileInfo::workOnImprovement() {
     if (--turnsToImprovement > 0) return;
 
     if (improvementInProgress.rfind("Remove", 0) == 0) {
+        // Award chop production to the nearest city owned by this worker's civilization.
+        Terrain* feat = GetTerrainFeature();
+        const int chopProd = feat ? feat->removeProduction : 0;
+        CivilizationInfo* workerCiv = civInfo;
+        for (int unitId : unitIds) {
+            Unit* unit = UnitRegistry::instance().findById(unitId);
+            if (unit && NameEquals(unit->getName(), "Worker") && civInfo && civInfo->tileMap) {
+                if (CivilizationInfo* ownerCiv = civInfo->tileMap->getCivByOwner(unit->owner)) {
+                    workerCiv = ownerCiv;
+                    break;
+                }
+            }
+        }
         feature = "FEATURE_NONE";
+        if (chopProd > 0 && workerCiv && !workerCiv->Cities.empty()) {
+            CityInfo* nearest = nullptr;
+            int bestDist = 999;
+            for (auto& c : workerCiv->Cities) {
+                if (!c) continue;
+                int d = TileMap::hexDistance(x, y, (int)c->cityLocation.x, (int)c->cityLocation.y);
+                if (d < bestDist) { bestDist = d; nearest = c.get(); }
+            }
+            if (nearest && bestDist <= 5) {
+                nearest->cityBuildings.AddConstruction(chopProd);
+                workerCiv->addNotification("Clearing terrain yielded +" + std::to_string(chopProd) +
+                                           " production for " + nearest->Name + "!",
+                                           Vector2((float)x, (float)y));
+            }
+        }
     } else if (improvementInProgress == "IMPROVEMENT_ROAD" || improvementInProgress == "Road") {
         // 996204e7f: roads are not really improvements, they change the tile.
         roadStatus = RoadStatus::Road;
@@ -376,13 +489,13 @@ std::vector<TileInfo*> TileInfo::getTilesInDistance(int distance) const {
 std::vector<std::pair<int, int>> TileInfo::getNeighbors() const {
     std::vector<std::pair<int, int>> neighbors;
     
-    const int evenQ_dx[6] = {+1, 0, -1, -1, 0, +1};
-    const int evenQ_dy[6] = {0, +1, +1, 0, -1, -1};
-    const int oddQ_dx[6] = {+1, +1, 0, -1, -1, 0};
-    const int oddQ_dy[6] = {0, +1, +1, 0, -1, -1};
+    const int evenQ_dx[6] = {+1, +1,  0, -1, -1,  0};
+    const int evenQ_dy[6] = { 0, -1, -1, -1,  0, +1};
+    const int oddQ_dx[6]  = {+1, +1,  0, -1, -1,  0};
+    const int oddQ_dy[6]  = {+1,  0, -1,  0, +1, +1};
     
-    const int* dx = (x % 2 == 0) ? evenQ_dx : oddQ_dx;
-    const int* dy = (x % 2 == 0) ? evenQ_dy : oddQ_dy;
+    const int* dx = ((x & 1) == 0) ? evenQ_dx : oddQ_dx;
+    const int* dy = ((x & 1) == 0) ? evenQ_dy : oddQ_dy;
     
     for (int i = 0; i < 6; ++i) {
         neighbors.push_back({x + dx[i], y + dy[i]});
@@ -400,6 +513,8 @@ nlohmann::json TileInfo::toJson() const {
     j["resource"] = resource;
     j["resourceRevealed"] = resourceRevealed;
     j["improvement"] = improvement;
+    j["improvementInProgress"] = improvementInProgress;
+    j["turnsToImprovement"] = turnsToImprovement;
     j["owner"] = owner;
     j["workingCity"] = workingCity;
     j["unitIds"] = unitIds;
@@ -416,6 +531,8 @@ std::unique_ptr<TileInfo> TileInfo::fromJson(const nlohmann::json& j) {
     tile->resource = j["resource"];
     tile->resourceRevealed = j["resourceRevealed"];
     tile->improvement = j["improvement"];
+    tile->improvementInProgress = j.value("improvementInProgress", "");
+    tile->turnsToImprovement = j.value("turnsToImprovement", 0);
     tile->owner = j.value("owner", "");
     tile->workingCity = j.value("workingCity", "");
     tile->unitIds = j["unitIds"].get<std::vector<int>>();

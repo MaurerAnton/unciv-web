@@ -44,6 +44,9 @@ public:
         float defenceBonus = 0.0f;
         std::vector<std::string> validTerrains;
         std::vector<std::string> yields;
+        std::string removeTech;
+        int removeTime = 0;
+        int removeProduction = 0;
     };
     
     struct ResourceData {
@@ -228,6 +231,14 @@ public:
         std::string description;
     };
     
+    struct PromotionData {
+        std::string name;
+        std::string effect;
+        std::vector<std::string> prerequisites;
+        std::vector<std::string> unitTypes;
+        std::vector<std::string> uniques;
+    };
+
     // Data maps
     std::unordered_map<std::string, TerrainData> terrains;
     std::unordered_map<std::string, FeatureData> features;
@@ -237,6 +248,7 @@ public:
     std::unordered_map<std::string, UnitData> units;
     std::unordered_map<std::string, TechnologyData> technologies;
     std::unordered_map<std::string, PolicyBranchData> policyBranches;
+    std::unordered_map<std::string, PromotionData> promotions;
     std::unordered_map<std::string, std::string> civilizations;
     std::unordered_map<std::string, std::string> leaders;
     // c6ebb733a: the names a civilization calls its cities, in the order they are

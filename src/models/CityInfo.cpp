@@ -50,12 +50,12 @@ int CityInfo::getStrengthForCombat() const {
     strength += std::pow(techsPercentKnown * 5.5f, 2.8f);
     // Whoever is standing in the city lends it his own strength, and only so
     // much of it as he still has left in him.
-    if (cityTile) {
+    if (cityTile && civInfo) {
         for (int unitId : cityTile->unitIds) {
             Unit* garrison = UnitRegistry::instance().findById(unitId);
-            if (!garrison || garrison->owner == kBarbarianOwner) continue;
-            if (garrison->strength <= 0) continue;
-            strength += garrison->strength * (garrison->health / 100.0f);
+            if (!garrison || garrison->owner != civInfo->ownerId) continue;
+            if (garrison->isCivilian() || garrison->strength <= 0) continue;
+            strength += garrison->strength * (garrison->health / 100.0f) * 0.2f;
             break;
         }
     }
@@ -64,6 +64,28 @@ int CityInfo::getStrengthForCombat() const {
     for (const Building* built : cityBuildings.GetBuiltBuildings())
         if (built) strength += built->cityStrength;
     return static_cast<int>(strength);
+}
+
+int CityInfo::getRangedStrength() const {
+    return std::max(1, static_cast<int>(std::round(getStrengthForCombat() * 0.75f)));
+}
+
+std::vector<Unit*> CityInfo::getBombardTargets() const {
+    std::vector<Unit*> targets;
+    if (hasAttackedThisTurn || !civInfo || !civInfo->tileMap) return targets;
+    TileMap* tileMap = civInfo->tileMap;
+    for (Unit* unit : UnitRegistry::instance().allUnits()) {
+        if (!unit || unit->owner == civInfo->ownerId) continue;
+        if (!tileMap->areAtWar(civInfo->ownerId, unit->owner)) continue;
+        const int dist = TileMap::hexDistance((int)cityLocation.x, (int)cityLocation.y,
+                                              unit->x, unit->y);
+        if (dist <= 2) {
+            TileInfo* t = tileMap->getTile(unit->x, unit->y);
+            if (t && tileMap->isVisibleTo(civInfo->ownerId, t))
+                targets.push_back(unit);
+        }
+    }
+    return targets;
 }
 
 CityInfo::CityInfo() {
@@ -77,11 +99,16 @@ CityInfo::CityInfo(CivilizationInfo* civInfo, Vector2 cityLocation)
     // without a list of their own fall back to the built-in one.
     const auto& civCityNames = GameBasics::instance().civilizationCities;
     const auto own = civCityNames.find(civInfo->civName);
-    // d12b665e8: the nth city no longer takes the nth name. Cities change hands
-    // and are lost again, so a name already spoken for is passed over and the
-    // first unspoken one is taken instead - upstream asks every civilization in
-    // the game which names it is using, where the port only knows its own.
+    // d12b665e8: check city name uniqueness across every civilization in play.
     auto nameInUse = [&](const std::string& candidate) {
+        if (civInfo->tileMap && !civInfo->tileMap->civilizations.empty()) {
+            for (const CivilizationInfo* other : civInfo->tileMap->civilizations) {
+                if (!other) continue;
+                for (const auto& city : other->Cities)
+                    if (city && city->Name == candidate) return true;
+            }
+            return false;
+        }
         for (const auto& city : civInfo->Cities)
             if (city && city->Name == candidate) return true;
         return false;
@@ -113,12 +140,15 @@ CityInfo::CityInfo(CivilizationInfo* civInfo, Vector2 cityLocation)
     // notification can point at the new city.
     civInfo->addNotification(Name + " has been founded!", cityLocation);
 
-    // 214f64eff: a new city takes the first layer of tiles only and the tile it
-    // stands on becomes its center.
+    // 214f64eff: a new city takes unowned tiles in ring 1, and its center tile.
+    originalOwner = civInfo->civName;
     if (civInfo->tileMap) {
         for (TileInfo* tile : civInfo->tileMap->getTilesInDistance(cityLocation, 1)) {
-            tile->owner = civInfo->civName;
-            tile->civInfo = civInfo;
+            if (!tile) continue;
+            if (tile->owner.empty()) {
+                tile->owner = civInfo->civName;
+                tile->civInfo = civInfo;
+            }
         }
         TileInfo* center = civInfo->tileMap->getTile((int)cityLocation.x, (int)cityLocation.y);
         if (center) {
@@ -186,7 +216,11 @@ int CityInfo::GetCityHappiness() const {
     // 8b259a3db: another fellow's cities are spared part of it besides, by a
     // second number in the difficulty - the harder the game the more he gets
     // away with. Nobody but the player has a city here to spare it to.
-    const float unhappinessModifier = civInfo ? civInfo->GetUnhappinessModifier() : 1.0f;
+    float unhappinessModifier = civInfo ? civInfo->GetUnhappinessModifier() : 1.0f;
+    if (civInfo && !civInfo->isPlayer) {
+        if (const auto* diff = civInfo->GetDifficulty())
+            unhappinessModifier = diff->aiUnhappinessModifier;
+    }
     float happiness = -3.0f * unhappinessModifier; // -3 happiness per city
     happinessList["Cities"] = happiness;
     // -1 happiness per citizen, less once the civilization has learned how to
@@ -242,8 +276,10 @@ std::unordered_map<const TileResource*, int> CityInfo::GetCityResources() const 
     // coal) are not available to the civilization any more.
     for (const Building* building : cityBuildings.GetBuiltBuildings()) {
         if (!building || building->requiredResource.empty()) continue;
-        for (const auto& [resource, amount] : GetCityResources()) {
-            if (resource && resource->name == building->requiredResource) cityResources[resource]--;
+        for (auto& [resource, amount] : cityResources) {
+            if (resource && (resource->name == building->requiredResource ||
+                             resource->type == building->requiredResource))
+                amount--;
         }
     }
     return cityResources;
@@ -337,10 +373,12 @@ FullStats CityInfo::GetGreatPersonPoints() const {
 
 int CityInfo::FoodToNextPopulation() const {
     // civ v math, civilization.wikia
-    // 06c68302c: another fellow's cities eat more before they grow again, by a
-    // number named in the difficulty - Settlers' rivals crawl, Deities' race.
-    // A game in the port holds no other civilizations to feed this to.
-    return 15 + 6 * (population - 1) + (int)std::floor(std::pow(population - 1, 1.8));
+    double base = 15 + 6 * (population - 1) + std::floor(std::pow(population - 1, 1.8));
+    if (civInfo && !civInfo->isPlayer) {
+        if (const auto* diff = civInfo->GetDifficulty())
+            base *= diff->aiCityGrowthModifier;
+    }
+    return std::max(1, (int)std::round(base));
 }
 
 std::vector<std::string> CityInfo::GetBuildingUniques() const {
@@ -498,7 +536,6 @@ void CityInfo::updateCityStats() {
         statPercentBonuses.production += 25;
     // 2d12f1fa8: everyone works harder in a golden age.
     if (civInfo && civInfo->IsGoldenAge()) statPercentBonuses.production += 20;
-    const IConstruction* currentConstruction = cityBuildings.GetCurrentConstruction();
     const Building* buildingBeingBuilt = cityBuildings.GetGameBuilding(cityBuildings.CurrentBuilding);
     const bool buildingWonder = buildingBeingBuilt && buildingBeingBuilt->isWonder();
     // Marble in the empire speeds wonders up - and so does Aristocracy.
@@ -613,11 +650,9 @@ FullStats CityInfo::NextTurn() {
         greatPersonPointsHandedOverOnTurn = civInfo->turns;
     }
 
-    // 5fa9ad064: a city mends itself a little every turn - twenty health, which
-    // is the tenth of itself upstream used to reckon, and it never mends past
-    // what it is whole at. Walled cities therefore take longer to wear down
-    // than open ones, because there is more of them to wear down.
+    // 5fa9ad064: a city mends itself a little every turn and readies its ranged defense.
     health = std::min(getMaxHealth(), health + 20);
+    hasAttackedThisTurn = false;
 
     if (cityBuildings.CurrentBuilding == CityBuildings::Settler && stats.food > 0) {
         stats.production += stats.food;
@@ -838,21 +873,112 @@ TileInfo* CityInfo::getNextTileToExpandTo() const {
 // back again in the same breath. A field here belongs to the civilization and is
 // worked by one of its cities, and nothing hands one city's field to another, so
 // the case this commit closed never arises.
+bool CityInfo::canBuyTile(const TileInfo* tile) const {
+    if (!tile || !civInfo || !civInfo->tileMap) return false;
+    if (!tile->owner.empty()) return false;
+    const int dist = TileMap::hexDistance((int)cityLocation.x, (int)cityLocation.y,
+                                          tile->x, tile->y);
+    if (dist < 1 || dist > 3) return false;
+    // 7c0179b26: a city may only buy a tile adjacent to ground it already holds.
+    bool touchesOwn = false;
+    for (const TileInfo* nb :
+         civInfo->tileMap->getTilesInDistance(Vector2((float)tile->x, (float)tile->y), 1)) {
+        if (nb && nb != tile && nb->owner == civInfo->civName) {
+            touchesOwn = true;
+            break;
+        }
+    }
+    if (!touchesOwn) return false;
+    return civInfo->civStats.gold >= getGoldCostOfTile(tile);
+}
+
 bool CityInfo::buyTile(TileInfo* tile) {
-    if (!tile || !civInfo) return false;
+    if (!canBuyTile(tile)) return false;
     const int goldCost = getGoldCostOfTile(tile);
-    // Upstream throws away the whole purchase here when the gold is not there;
-    // with nobody to catch it, a refusal is the honest answer.
-    if (civInfo->civStats.gold < goldCost) return false;
     civInfo->civStats.gold -= goldCost;
 
     tile->owner = civInfo->civName;
     tile->civInfo = civInfo;
-    // Whoever in the city has no field yet takes the best of what is now ours -
-    // upstream puts a man on a bought field the moment it changes hands. A
-    // field another city was working keeps its old master's man, where upstream
-    // hands it back to that city first; nobody here buys ground twice over.
-    AutoAssignWorker();
+    if (GetFreePopulation() > 0) AutoAssignWorker();
+    updateCityStats();
+    return true;
+}
+
+bool CityInfo::toggleWorkTile(TileInfo* tile) {
+    if (!tile || !civInfo) return false;
+    if (tile->IsCityCenter()) return false;
+    if (tile->owner != civInfo->civName) return false;
+    const int dist = TileMap::hexDistance((int)cityLocation.x, (int)cityLocation.y,
+                                          tile->x, tile->y);
+    if (dist < 1 || dist > 3) return false;
+
+    if (tile->workingCity == Name) {
+        tile->workingCity.clear();
+        updateCityStats();
+        return true;
+    }
+    if (!tile->workingCity.empty()) return false; // worked by another city
+    if (GetFreePopulation() <= 0) {
+        // Free up the lowest-ranked worked tile to move a citizen here.
+        TileInfo* worst = nullptr;
+        double worstRank = 0.0;
+        for (TileInfo* candidate : GetTilesInRange()) {
+            if (!candidate || candidate == tile || candidate->IsCityCenter()) continue;
+            if (candidate->workingCity != Name) continue;
+            double rank = rankTile(candidate);
+            if (!worst || rank < worstRank) { worst = candidate; worstRank = rank; }
+        }
+        if (!worst) return false;
+        worst->workingCity.clear();
+    }
+    tile->workingCity = Name;
+    updateCityStats();
+    return true;
+}
+
+bool CityInfo::assignSpecialist(const std::string& buildingName,
+                                const std::string& statType, int delta) {
+    if (delta == 0 || !civInfo) return false;
+    const Building* b = cityBuildings.GetGameBuilding(buildingName);
+    if (!b || !cityBuildings.IsBuilt(buildingName)) return false;
+
+    auto slotPtr = [&](FullStats& s) -> float* {
+        if (statType == "science") return &s.science;
+        if (statType == "production") return &s.production;
+        if (statType == "gold") return &s.gold;
+        if (statType == "culture") return &s.culture;
+        return nullptr;
+    };
+
+    FullStats maxSlots = b->specialistSlots;
+    float* maxPtr = slotPtr(maxSlots);
+    if (!maxPtr || *maxPtr <= 0.0f) return false;
+
+    FullStats& cur = buildingsSpecialists[buildingName];
+    float* curPtr = slotPtr(cur);
+    if (!curPtr) return false;
+
+    if (delta > 0) {
+        if (*curPtr + 1.0f > *maxPtr) return false;
+        if (GetFreePopulation() <= 0) {
+            // Pull a citizen from the worst worked tile if needed.
+            TileInfo* worst = nullptr;
+            double worstRank = 0.0;
+            for (TileInfo* candidate : GetTilesInRange()) {
+                if (!candidate || candidate->IsCityCenter() || candidate->workingCity != Name) continue;
+                double rank = rankTile(candidate);
+                if (!worst || rank < worstRank) { worst = candidate; worstRank = rank; }
+            }
+            if (!worst) return false;
+            worst->workingCity.clear();
+        }
+        *curPtr += 1.0f;
+    } else {
+        if (*curPtr <= 0.0f) return false;
+        *curPtr -= 1.0f;
+        AutoAssignWorker();
+    }
+    updateCityStats();
     return true;
 }
 
@@ -945,6 +1071,12 @@ nlohmann::json CityInfo::toJson() const {
     nlohmann::json j;
     j["cityLocation"] = cityLocation.toJson();
     j["name"] = Name;
+    j["population"] = population;
+    j["foodStored"] = foodStored;
+    j["health"] = health;
+    j["hasAttackedThisTurn"] = hasAttackedThisTurn;
+    j["isOriginalCapital"] = isOriginalCapital;
+    j["originalOwner"] = originalOwner;
     j["cityBuildings"] = cityBuildings.toJson();
     j["cityPopulation"] = cityPopulation.toJson();
     j["cultureStored"] = cultureStored;
@@ -968,9 +1100,16 @@ std::unique_ptr<CityInfo> CityInfo::fromJson(const nlohmann::json& j) {
     auto city = std::make_unique<CityInfo>();
     city->cityLocation = Vector2::fromJson(j["cityLocation"]);
     city->Name = j["name"];
+    city->population = j.value("population", 1);
+    city->foodStored = j.value("foodStored", 0);
+    city->health = j.value("health", 200);
+    city->hasAttackedThisTurn = j.value("hasAttackedThisTurn", false);
+    city->isOriginalCapital = j.value("isOriginalCapital", false);
+    city->originalOwner = j.value("originalOwner", "");
     city->cityBuildings = *CityBuildings::fromJson(j["cityBuildings"]);
     city->cityBuildings.cityInfo = city.get();
-    city->cityPopulation = *CityPopulation::fromJson(j["cityPopulation"]);
+    if (j.contains("cityPopulation"))
+        city->cityPopulation = *CityPopulation::fromJson(j["cityPopulation"]);
     city->cultureStored = j.value("cultureStored", 0);
     if (j.contains("specialists")) city->specialists = FullStats::fromJson(j["specialists"]);
     if (j.contains("buildingsSpecialists"))
@@ -978,8 +1117,9 @@ std::unique_ptr<CityInfo> CityInfo::fromJson(const nlohmann::json& j) {
             city->buildingsSpecialists[buildingName] = FullStats::fromJson(slotted);
     city->tilesClaimed = j.value("tilesClaimed", 0);
     city->isBeingRazed = j.value("isBeingRazed", false);
-    for (const auto& location : j["cityTileLocations"])
-        city->CityTileLocations.push_back(Vector2::fromJson(location));
+    if (j.contains("cityTileLocations"))
+        for (const auto& location : j["cityTileLocations"])
+            city->CityTileLocations.push_back(Vector2::fromJson(location));
     return city;
 }
 

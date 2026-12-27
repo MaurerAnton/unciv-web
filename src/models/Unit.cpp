@@ -14,7 +14,9 @@
 #include <functional>
 #include <cmath>
 #include <iomanip>
+#include <queue>
 #include <sstream>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace unciv {
@@ -70,7 +72,7 @@ static bool enemyWithinWalkingDistance(const Unit* unit, const TileInfo* here) {
         if (!tile) continue;
         for (int unitId : tile->unitIds) {
             const Unit* other = UnitRegistry::instance().findById(unitId);
-            if (other && other != unit && other->owner != unit->owner) return true;
+            if (other && other != unit && tileMap->areAtWar(unit->owner, other->owner)) return true;
         }
     }
     return false;
@@ -160,7 +162,7 @@ TileInfo* Unit::headTowards(TileInfo* here, Vector2 destination) {
 // was sent to turns up or there is no ground left to walk. That tile itself
 // counts as reached whoever is standing on it - a city with a garrison in it, an
 // enemy in the field - for otherwise nothing could ever set out for one.
-static bool canReachTile(TileMap* tileMap, TileInfo* here, TileInfo* destination) {
+static bool canReachTile(TileMap* tileMap, const Unit* unit, TileInfo* here, TileInfo* destination) {
     if (!tileMap || !here || !destination) return false;
     if (here == destination) return true;
     std::vector<TileInfo*> frontier{here};
@@ -172,12 +174,10 @@ static bool canReachTile(TileMap* tileMap, TileInfo* here, TileInfo* destination
                 TileInfo* candidate = tileMap->getTile(neighbour.first, neighbour.second);
                 if (!candidate) continue;
                 if (candidate == destination) return true;
-                if (!candidate->isPassable()) continue;
-                // Whoever happens to be standing on a tile now is not counted as
-                // blocking the way - a unit moves on in its own turn, and it is
-                // the ground, not its tenants, that decides whether there is a
-                // way through at all. Counting them would strand an explorer
-                // behind the first barbarian who sat down in a narrow place.
+                if (!candidate->isPassable() || candidate->isWater()) continue;
+                if (unit && !candidate->owner.empty() &&
+                    !tileMap->canEnterTerritory(unit->owner, candidate->owner))
+                    continue;
                 if (reached.count(candidate) != 0) continue;
                 reached.insert(candidate);
                 next.push_back(candidate);
@@ -188,46 +188,81 @@ static bool canReachTile(TileMap* tileMap, TileInfo* here, TileInfo* destination
     return false;
 }
 
-// eac8afef7: upstream walks out from the unit a ring at a time and used to look
-// through every tile it had reached for the next step; the commit leaves out the
-// ones that are walled in by tiles already reached, because a way through them
-// goes through the rim anyway. The port only ever looks at the rim - it picks
-// the neighbouring tile that shortens the distance - which is the same walk with
-// the shortcut taken from the start.
+// Dijkstra shortest-path step towards destination so units navigate cleanly
+// around mountains, water, closed borders, and blocking units.
 TileInfo* Unit::headTowards(TileMap* tileMap, TileInfo* here, Vector2 destination) {
-    if (!tileMap || !here) return nullptr;
-    // 5beac5cd0: a unit told to walk somewhere there is no way through to used to
-    // take the step that pointed that way all the same, and was no nearer for it.
-    // Upstream throws when the shortest path comes back empty, and whoever gave
-    // the order asks whether the tile can be reached before giving it. The port
-    // refuses the walk instead - it says it got nowhere, which is what it says
-    // whenever a step cannot be taken - so a destination nobody can walk to now
-    // costs a unit nothing at all.
+    if (!tileMap || !here || movesLeft <= 0.0f) return nullptr;
     TileInfo* destinationTile = tileMap->getTile((int)destination.x, (int)destination.y);
-    if (!canReachTile(tileMap, here, destinationTile)) return nullptr;
+    if (!destinationTile || destinationTile == here) return nullptr;
 
-    TileInfo* chosen = nullptr;
-    int chosenDistance = 0;
-    for (const auto& neighbour : here->getNeighbors()) {
-        TileInfo* candidate = tileMap->getTile(neighbour.first, neighbour.second);
-        if (!candidate || !candidate->isPassable()) continue;
-        // Upstream stops dead when another unit blocks the way.
-        if (!candidate->unitIds.empty()) continue;
-        // e1018371b: and a city that belongs to somebody else is not walked into
-        // either - upstream leaves it out of the way through; here the step is
-        // simply not offered, so whoever is heading for one stops at its wall.
-        if (!tileMap->unitMayEnter(this, candidate)) continue;
-        const float cost = movementCostTo(candidate); // 8b748384a
-        if (cost > movesLeft) continue; // too far for what is left of this turn
-        const int distance = TileMap::hexDistance(candidate->x, candidate->y,
-                                                  (int)destination.x, (int)destination.y);
-        if (!chosen || distance < chosenDistance) { chosen = candidate; chosenDistance = distance; }
+    using Node = std::pair<float, TileInfo*>;
+    auto cmp = [](const Node& a, const Node& b) { return a.first > b.first; };
+    std::priority_queue<Node, std::vector<Node>, decltype(cmp)> pq(cmp);
+    std::unordered_map<TileInfo*, float> dist;
+    std::unordered_map<TileInfo*, TileInfo*> parent;
+
+    const CivilizationInfo* unitCiv = tileMap->getCivByOwner(owner);
+    const bool hasMachinery = unitCiv && unitCiv->Tech.IsResearched("TECH_MACHINERY");
+
+    dist[here] = 0.0f;
+    pq.push({0.0f, here});
+
+    bool found = false;
+    while (!pq.empty()) {
+        auto [d, cur] = pq.top();
+        pq.pop();
+        if (cur == destinationTile) { found = true; break; }
+        if (d > dist[cur] + 1e-4f) continue;
+
+        for (const auto& neighbour : tileMap->getNeighbors(cur->x, cur->y)) {
+            TileInfo* candidate = tileMap->getTile(neighbour.first, neighbour.second);
+            if (!candidate) continue;
+            const bool isDest = (candidate == destinationTile);
+            if (!candidate->isPassable() || candidate->isWater()) continue;
+            if (!isDest && !candidate->owner.empty() &&
+                !tileMap->canEnterTerritory(owner, candidate->owner))
+                continue;
+            // First step must be physically enterable right now (no stacked unit or foreign city).
+            if (cur == here && !tileMap->unitMayEnter(this, candidate)) continue;
+            // Soft penalty on occupied intermediate tiles so paths steer around other units.
+            float step = movementCostTo(candidate);
+            if (cur->roadStatus != RoadStatus::None && candidate->roadStatus != RoadStatus::None) {
+                step = (cur->roadStatus == RoadStatus::Railroad &&
+                        candidate->roadStatus == RoadStatus::Railroad)
+                           ? 0.1f
+                           : (hasMachinery ? (1.0f / 3.0f) : 0.5f);
+            }
+            if (!isDest && !candidate->unitIds.empty()) step += 4.0f;
+
+            const float nextDist = d + step;
+            auto it = dist.find(candidate);
+            if (it == dist.end() || nextDist < it->second - 1e-4f) {
+                dist[candidate] = nextDist;
+                parent[candidate] = cur;
+                pq.push({nextDist, candidate});
+            }
+        }
     }
-    if (!chosen) return nullptr;
-    if (!tileMap->moveUnitToTile(this, chosen, movementCostTo(chosen))) return nullptr;
-    // 895331e3f: coming onto the tile is what opens the ruins lying there, if
-    // there are any - the unit takes what is inside and moves no further that
-    // step for it.
+
+    if (!found) return nullptr;
+
+    // Walk back from destinationTile to find the immediate next step from here.
+    TileInfo* chosen = destinationTile;
+    while (parent.count(chosen) && parent[chosen] != here) {
+        chosen = parent[chosen];
+    }
+    if (!chosen || chosen == here || !tileMap->unitMayEnter(this, chosen)) return nullptr;
+
+    float stepCost = movementCostTo(chosen);
+    if (here->roadStatus != RoadStatus::None && chosen->roadStatus != RoadStatus::None) {
+        stepCost = (here->roadStatus == RoadStatus::Railroad &&
+                    chosen->roadStatus == RoadStatus::Railroad)
+                       ? 0.1f
+                       : (hasMachinery ? (1.0f / 3.0f) : 0.5f);
+    }
+    // Civ V rule: a unit with >0 movement left can always enter an adjacent passable tile.
+    const float spent = std::min(movesLeft, stepCost);
+    if (!tileMap->moveUnitToTile(this, chosen, spent)) return nullptr;
     takeAncientRuins(chosen);
     return chosen;
 }
@@ -320,9 +355,11 @@ TileInfo* Unit::findTileToWork(TileInfo* currentTile) {
 // person appearing. Here only a unit that steps onto the tile opens them.
 void Unit::takeAncientRuins(TileInfo* tile) {
     if (!tile || tile->improvement != kAncientRuinsImprovement) return;
-    // Barbarians keep nothing: no cities, no research, no treasury.
     if (owner == kBarbarianOwner) return;
-    CivilizationInfo* civInfo = tile->civInfo;
+    CivilizationInfo* civInfo = nullptr;
+    if (tile->civInfo && tile->civInfo->tileMap)
+        civInfo = tile->civInfo->tileMap->getCivByOwner(owner);
+    if (!civInfo) civInfo = tile->civInfo;
     if (!civInfo) return;
     tile->improvement = "IMPROVEMENT_NONE";
 
@@ -398,7 +435,7 @@ bool Unit::tryGoToRuin(TileInfo* tile) {
         // never set foot on - walled off by mountains, say. Being sent at those
         // every turn kept him tramping back and forth in front of them and
         // seeing nothing else of the map.
-        if (!canReachTile(map, tile, candidate)) continue;
+        if (!canReachTile(map, this, tile, candidate)) continue;
         TileInfo* before = map->getTile(x, y);
         headTowards(tile, Vector2((float)candidate->x, (float)candidate->y));
         // Whether he came to the ruins or only nearer, the turn was his to spend
@@ -441,7 +478,7 @@ void Unit::automatedExplore(TileInfo* tile) {
             // tile he can never set foot on - behind a wall of mountains, say -
             // and stand still for ever, which is what walking only as far as the
             // ground allows cannot tell him.
-            if (!canReachTile(map, tile, ring)) continue;
+            if (!canReachTile(map, this, tile, ring)) continue;
             unseen.push_back(ring);
         }
         if (unseen.empty()) continue;
@@ -492,12 +529,11 @@ void Unit::doAutomatedAction(TileInfo* tile) {
         return;
     }
     if (tile->improvementInProgress.empty()) {
-        // b6d235a4d: a worker may well be standing on a tile it cannot work at
-        // all - better to do nothing than to start work that cannot be done.
-        if (tile->CanBuildImprovement(chooseImprovement(tile))) {
-            const auto& improvements = GameBasics::instance().improvements;
-            const auto it = improvements.find(chooseImprovement(tile));
-            if (it != improvements.end()) tile->StartWorkingOnImprovement(it->second.get());
+        CivilizationInfo* ownerCiv = (tile->civInfo && tile->civInfo->tileMap)
+            ? tile->civInfo->tileMap->getCivByOwner(owner) : tile->civInfo;
+        const std::string chosen = chooseImprovement(tile);
+        if (tile->CanBuildImprovementFor(chosen, ownerCiv)) {
+            startImprovement(tile, ownerCiv, chosen);
         }
     }
     // The turn the work takes is spent in doPostTurnAction.
@@ -552,14 +588,23 @@ std::vector<UnitAction> Unit::getUnitActions(TileInfo* tile, CivilizationInfo* c
     if (action.rfind("moveTo ", 0) == 0) actions.push_back({"Stop movement", true});
     else actions.push_back({"Move unit", true});
 
-    // c1e6c8e89: a unit that cannot dig in may still be told to sleep - it then
-    // gets up to nothing at all until it is woken. Upstream offers it only to
-    // those who get no "Fortify" to begin with; nothing in the port digs in yet,
-    // so every unit that is not already resting may be put to sleep.
-    if (action == "sleep") actions.push_back({"Wake up", true});
-    // c1e6c8e89: and only a unit that still has his legs under him may be sent to
-    // sleep - one that has walked all he can has nothing left to rest from.
-    else if (!fortified) actions.push_back({"Sleep", movesLeft > 0});
+    if (action == "sleep" || fortified) actions.push_back({"Wake up", true});
+    else actions.push_back({"Sleep", movesLeft > 0});
+
+    if (!isCivilian()) {
+        if (!fortified) {
+            actions.push_back({"Fortify", movesLeft > 0});
+            if (health < maxHealth) actions.push_back({"Fortify until healed", movesLeft > 0});
+        }
+        if (hasUnique("Must set up to ranged attack") && !isSetUpForRangedAttack) {
+            actions.push_back({"Set up to ranged attack", movesLeft >= 1.0f});
+        }
+        if (!upgradesTo.empty() && tile->owner == civInfo->civName) {
+            const int upgCost = getUpgradeCost(civInfo);
+            const std::string label = "Upgrade to " + upgradesTo + " (" + std::to_string(upgCost) + "g)";
+            actions.push_back({label, canUpgrade(tile, civInfo)});
+        }
+    }
 
     // 4bc598dcd: a scout may be sent to find ground nobody has seen, and he keeps
     // going until he is told to stop - a player who has seen enough says so.
@@ -569,15 +614,12 @@ std::vector<UnitAction> Unit::getUnitActions(TileInfo* tile, CivilizationInfo* c
     }
 
     if (NameEquals(unitName, "Worker")) {
-        // The improvement itself is chosen by whoever asks the player; there is
-        // nothing to offer when nothing here can be improved.
-        bool canImprove = !tile->improvementInProgress.empty();
-        if (!canImprove)
-            for (const auto& entry : GameBasics::instance().improvements)
-                if (tile->CanBuildImprovement(entry.second.get())) { canImprove = true; break; }
+        const auto available = getAvailableImprovements(tile, civInfo);
+        const bool canImprove = !tile->improvementInProgress.empty() || !available.empty();
         const std::string text = tile->improvementInProgress.empty()
                                ? "Construct improvement"
-                               : tile->improvementInProgress + " in progress";
+                               : DisplayName(tile->improvementInProgress) + " (" +
+                                     std::to_string(tile->turnsToImprovement) + "t)";
         actions.push_back({text, canImprove});
         actions.push_back({action == "automation" ? "Stop automation" : "Automate", true});
     }
@@ -601,6 +643,7 @@ std::vector<UnitAction> Unit::getUnitActions(TileInfo* tile, CivilizationInfo* c
         actions.push_back({"Conduct Trade Mission", true});
         actions.push_back({"Construct Customs house", true});
     }
+    actions.push_back({"Disband", true});
     return actions;
 }
 
@@ -639,6 +682,40 @@ bool Unit::doUnitAction(TileInfo* tile, CivilizationInfo* civInfo, const std::st
     }
     if (actionName == "Wake up") {
         action.clear();
+        fortified = false;
+        turnsFortified = 0;
+        return true;
+    }
+    if (actionName == "Fortify" && !isCivilian() && movesLeft > 0) {
+        fortified = true;
+        turnsFortified = std::max(1, turnsFortified);
+        action = "fortify";
+        return true;
+    }
+    if (actionName == "Fortify until healed" && !isCivilian() && movesLeft > 0) {
+        fortified = true;
+        turnsFortified = std::max(1, turnsFortified);
+        action = "fortify_heal";
+        return true;
+    }
+    if (actionName == "Set up to ranged attack" && hasUnique("Must set up to ranged attack")) {
+        if (movesLeft < 1.0f || isSetUpForRangedAttack) return false;
+        isSetUpForRangedAttack = true;
+        movesLeft = std::max(0.0f, movesLeft - 1.0f);
+        return true;
+    }
+    if (actionName.rfind("Upgrade to ", 0) == 0) {
+        return upgrade(tile, civInfo);
+    }
+    if (actionName == "Construct improvement" && NameEquals(unitName, "Worker")) {
+        const std::string best = chooseImprovement(tile);
+        if (!best.empty() && startImprovement(tile, civInfo, best)) return true;
+        const auto avail = getAvailableImprovements(tile, civInfo);
+        if (!avail.empty()) return startImprovement(tile, civInfo, avail[0]);
+        return false;
+    }
+    if (actionName == "Disband") {
+        spendUnit();
         return true;
     }
     // 4bc598dcd: exploration is given as an order and carried out at once, so
@@ -776,14 +853,15 @@ static std::string sameLetters(const std::string& text) {
 // is still once rather than on every question anybody asks.
 void Unit::updateUniques() {
     tempUniques = uniques;
-    // Upstream adds what each promotion the unit carries does, read out of the
-    // promotions GameBasics keeps. There is no such table in the port - see the
-    // promotions above - so what its kind was born to is all there is to gather.
+    const auto& allPromos = GameBasics::instance().promotions;
+    for (const std::string& promoName : promotions) {
+        const auto it = allPromos.find(promoName);
+        if (it == allPromos.end()) continue;
+        for (const std::string& u : it->second.uniques)
+            tempUniques.push_back(u);
+    }
 }
 
-// Upstream's getUniques hands out the gathered list; anything asked before there
-// was a gathering gets the answer that was always given, so that a unit whose
-// abilities have not been gathered yet keeps the ones it had.
 const std::vector<std::string>& Unit::getUniques() const {
     return tempUniques.empty() ? uniques : tempUniques;
 }
@@ -796,10 +874,174 @@ bool Unit::hasUnique(const std::string& unique) const {
 }
 
 int Unit::getVisibilityRange() const {
-    // 398b612d8: two tiles of sight as a rule, less for the siege engines.
-    int visibilityRange = 2;
-    if (hasUnique("Limited Visibility")) visibilityRange -= 1;
+    int visibilityRange = sight > 0 ? sight : 2;
+    if (hasUnique("Limited Visibility")) visibilityRange = std::max(1, visibilityRange - 1);
     return visibilityRange;
+}
+
+int Unit::getAttackRange() const {
+    if (!isRanged()) return 1;
+    int r = range > 0 ? range : 2;
+    for (const std::string& own : getUniques())
+        if (sameLetters(own) == sameLetters("+1 Range")) r += 1;
+    return r;
+}
+
+int Unit::getMaxAttacks() const {
+    int count = 1;
+    for (const std::string& own : getUniques())
+        if (sameLetters(own) == sameLetters("1 additional attack per turn")) count += 1;
+    return count;
+}
+
+int Unit::xpForNextLevel() const {
+    return 10 * level * (level + 1) / 2;
+}
+
+bool Unit::canPromote() const {
+    return !isCivilian() && experience >= xpForNextLevel();
+}
+
+std::vector<std::string> Unit::availablePromotions() const {
+    std::vector<std::string> result;
+    if (!canPromote()) return result;
+
+    const std::string cat =
+        unitType == UnitCategory::Melee   ? "Melee"   :
+        unitType == UnitCategory::Ranged  ? "Ranged"  :
+        unitType == UnitCategory::Mounted ? "Mounted" :
+        unitType == UnitCategory::Siege   ? "Siege"   : "Civilian";
+
+    auto hasPromo = [&](const std::string& name) {
+        return std::find(promotions.begin(), promotions.end(), name) != promotions.end();
+    };
+
+    for (const auto& [name, promo] : GameBasics::instance().promotions) {
+        if (name != "Heal Instantly" && hasPromo(name)) continue;
+        if (!promo.unitTypes.empty() &&
+            std::find(promo.unitTypes.begin(), promo.unitTypes.end(), cat) == promo.unitTypes.end())
+            continue;
+        if (!promo.prerequisites.empty()) {
+            bool anyMet = false;
+            for (const std::string& req : promo.prerequisites) {
+                if (hasPromo(req)) { anyMet = true; break; }
+            }
+            if (!anyMet) continue;
+        }
+        result.push_back(name);
+    }
+    std::sort(result.begin(), result.end(), [](const std::string& a, const std::string& b) {
+        if (a == "Heal Instantly") return true;
+        if (b == "Heal Instantly") return false;
+        return a < b;
+    });
+    return result;
+}
+
+bool Unit::addPromotion(const std::string& promotionName) {
+    if (!canPromote()) return false;
+    const auto avail = availablePromotions();
+    if (std::find(avail.begin(), avail.end(), promotionName) == avail.end()) return false;
+    if (promotionName == "Heal Instantly") {
+        health = std::min(maxHealth, health + 50);
+    } else {
+        promotions.push_back(promotionName);
+    }
+    level += 1;
+    updateUniques();
+    maxMoves = GetMaxMovement();
+    return true;
+}
+
+int Unit::getUpgradeCost(const CivilizationInfo* civInfo) const {
+    if (upgradesTo.empty()) return 0;
+    const auto& unitsMap = GameBasics::instance().units;
+    const auto it = unitsMap.find(upgradesTo);
+    if (it == unitsMap.end() || !it->second) return 0;
+    int gold = std::max(10, 10 + 2 * (it->second->cost - cost));
+    if (civInfo && civInfo->hasPolicy("Professional Army")) gold /= 2;
+    return gold;
+}
+
+bool Unit::canUpgrade(const TileInfo* tile, const CivilizationInfo* civInfo) const {
+    if (!tile || !civInfo || upgradesTo.empty() || movesLeft <= 0.0f) return false;
+    if (tile->owner != civInfo->civName) return false;
+    const auto& unitsMap = GameBasics::instance().units;
+    const auto it = unitsMap.find(upgradesTo);
+    if (it == unitsMap.end() || !it->second) return false;
+    const Unit* target = it->second.get();
+    for (const std::string& tech : target->requiredTech)
+        if (!tech.empty() && !civInfo->Tech.IsResearched(tech)) return false;
+    if (!target->requiredResource.empty() && !Battle::civHasResource(civInfo, target->requiredResource))
+        return false;
+    return civInfo->civStats.gold >= getUpgradeCost(civInfo);
+}
+
+bool Unit::upgrade(TileInfo* tile, CivilizationInfo* civInfo) {
+    if (!canUpgrade(tile, civInfo)) return false;
+    const auto& unitsMap = GameBasics::instance().units;
+    const Unit* target = unitsMap.at(upgradesTo).get();
+    const int goldCost = getUpgradeCost(civInfo);
+    civInfo->civStats.gold -= goldCost;
+
+    type = target->type;
+    cost = target->cost;
+    strength = target->strength;
+    rangedStrength = target->rangedStrength;
+    range = target->range;
+    unitType = target->unitType;
+    movement = target->movement;
+    sight = target->sight;
+    uniques = target->uniques;
+    requiredResource = target->requiredResource;
+    requiredTech = target->requiredTech;
+    obsoleteTech = target->obsoleteTech;
+    upgradesTo = target->upgradesTo;
+    unitDescription = target->unitDescription;
+    updateUniques();
+    maxMoves = GetMaxMovement();
+    movesLeft = 0.0f;
+    attacksLeft = 0;
+    fortified = false;
+    turnsFortified = 0;
+    isSetUpForRangedAttack = false;
+    action.clear();
+    return true;
+}
+
+std::vector<std::string> Unit::getAvailableImprovements(const TileInfo* tile,
+                                                        const CivilizationInfo* civInfo) const {
+    std::vector<std::string> result;
+    if (!tile || !civInfo || !NameEquals(getName(), "Worker")) return result;
+    for (const auto& [name, imp] : GameBasics::instance().improvements) {
+        if (!imp) continue;
+        if (tile->CanBuildImprovementFor(name, civInfo)) result.push_back(name);
+    }
+    for (const char* removal : {"Remove Forest", "Remove Jungle", "Remove Marsh"}) {
+        if (tile->CanBuildImprovementFor(removal, civInfo)) result.push_back(removal);
+    }
+    std::sort(result.begin(), result.end());
+    return result;
+}
+
+bool Unit::startImprovement(TileInfo* tile, CivilizationInfo* civInfo,
+                            const std::string& improvementName) {
+    if (!tile || !civInfo || !NameEquals(getName(), "Worker")) return false;
+    if (!tile->CanBuildImprovementFor(improvementName, civInfo)) return false;
+    if (improvementName.rfind("Remove ", 0) == 0) {
+        tile->StartRemovingFeature(improvementName, civInfo);
+    } else {
+        const auto& improvements = GameBasics::instance().improvements;
+        const auto it = improvements.find(improvementName);
+        if (it == improvements.end() || !it->second) return false;
+        CivilizationInfo* prevCiv = tile->civInfo;
+        tile->civInfo = civInfo;
+        tile->StartWorkingOnImprovement(it->second.get());
+        if (prevCiv) tile->civInfo = prevCiv;
+    }
+    movesLeft = 0.0f;
+    if (action == "sleep") action.clear();
+    return true;
 }
 
 int Unit::GetMaxMovement() const {
@@ -842,17 +1084,17 @@ static bool civOwnsResource(const CivilizationInfo* civ, const std::string& requ
 }
 
 bool Unit::isBuildable(CityBuildings* constructions) const {
-    // f30ade602: only units that are not great people may be built in a city.
     if (unbuildable) return false;
     CityInfo* city = constructions ? constructions->GetCity() : nullptr;
-    // 8b748384a: a chariot archer wants horses, and there is no use asking for
-    // one when the civilization owns none anywhere.
+    // Require prerequisite technology before a unit can be trained.
+    for (const std::string& tech : requiredTech) {
+        if (!tech.empty() && !(city && city->civInfo && city->civInfo->Tech.IsResearched(tech)))
+            return false;
+    }
     if (!requiredResource.empty()) {
         if (!city || !city->civInfo) return false;
         if (!civOwnsResource(city->civInfo, requiredResource)) return false;
     }
-    // 1b2fa7317: and no unit outlives the technology that retires it - once the
-    // working of metal is known the city no longer has warriors to offer.
     if (!obsoleteTech.empty() && city && city->civInfo &&
         city->civInfo->Tech.IsResearched(obsoleteTech))
         return false;
@@ -878,19 +1120,15 @@ void Unit::postBuildEvent(CityBuildings* constructions) const {
     if (!constructions) return;
     CityInfo* city = constructions->GetCity();
     if (!city || !city->civInfo || !city->civInfo->tileMap) return;
-    // c274367ab: the finished unit appears next to the city that built it.
-    Unit* unit = city->civInfo->tileMap->placeUnitNearTile(city->cityLocation, type);
+    // c274367ab: the finished unit appears next to the city that built it,
+    // belonging to that city's civilization.
+    Unit* unit = city->civInfo->tileMap->placeUnitNearTile(city->cityLocation, type,
+                                                           city->civInfo->ownerId);
     if (!unit) return;
-    // fe31e4121: he is not raw - whatever training grounds stand in this city
-    // (a barracks, and later an armory) give him their experience at once, so a
-    // man out of a barracks leaves it already hardened.
     int experienceForNewUnits = 0;
     for (const Building* built : constructions->GetBuiltBuildings())
         if (built) experienceForNewUnits += built->xpForNewUnits;
     unit->experience += experienceForNewUnits;
-    // 040866609: under Total War a man leaves the parade ground already blooded
-    // - fifteen years' worth of experience, as much again as any barracks in the
-    // city could have given him.
     if (city->civInfo->hasPolicy("Total War")) unit->experience += 15;
 }
 
@@ -907,10 +1145,14 @@ nlohmann::json Unit::toJson() const {
     j["experience"] = experience;
     j["movesLeft"] = movesLeft;
     j["maxMoves"] = maxMoves;
+    j["attacksLeft"] = attacksLeft;
+    j["turnsFortified"] = turnsFortified;
+    j["isSetUpForRangedAttack"] = isSetUpForRangedAttack;
     j["canAttack"] = canAttack;
     j["canMove"] = canMove;
     j["fortified"] = fortified;
     j["embarked"] = embarked;
+    j["action"] = action;
     j["promotions"] = promotions;
     j["buildCharges"] = buildCharges;
     j["spreadCharges"] = spreadCharges;
@@ -920,20 +1162,45 @@ nlohmann::json Unit::toJson() const {
 std::unique_ptr<Unit> Unit::fromJson(const nlohmann::json& j) {
     auto unit = std::make_unique<Unit>(j["type"], j["owner"], j["x"], j["y"]);
     unit->id = j["id"];
-    unit->health = j["health"];
-    unit->maxHealth = j["maxHealth"];
-    unit->level = j["level"];
-    unit->experience = j["experience"];
-    unit->movesLeft = j["movesLeft"];
-    unit->maxMoves = j["maxMoves"];
-    unit->canAttack = j["canAttack"];
-    unit->canMove = j["canMove"];
-    unit->fortified = j["fortified"];
-    unit->embarked = j["embarked"];
-    unit->promotions = j["promotions"].get<std::vector<std::string>>();
-    unit->buildCharges = j["buildCharges"];
-    unit->spreadCharges = j["spreadCharges"];
+    // Re-hydrate template stats from GameBasics before applying instance fields.
+    const auto& baseUnits = GameBasics::instance().units;
+    const auto base = baseUnits.find(unit->type);
+    if (base != baseUnits.end() && base->second) {
+        unit->strength = base->second->strength;
+        unit->rangedStrength = base->second->rangedStrength;
+        unit->range = base->second->range;
+        unit->unitType = base->second->unitType;
+        unit->movement = base->second->movement;
+        unit->sight = base->second->sight;
+        unit->cost = base->second->cost;
+        unit->unbuildable = base->second->unbuildable;
+        unit->uniques = base->second->uniques;
+        unit->requiredResource = base->second->requiredResource;
+        unit->requiredTech = base->second->requiredTech;
+        unit->obsoleteTech = base->second->obsoleteTech;
+        unit->upgradesTo = base->second->upgradesTo;
+        unit->unitDescription = base->second->unitDescription;
+    }
+    unit->health = j.value("health", 100);
+    unit->maxHealth = j.value("maxHealth", 100);
+    unit->level = j.value("level", 1);
+    unit->experience = j.value("experience", 0);
+    unit->movesLeft = j.value("movesLeft", 2.0f);
+    unit->maxMoves = j.value("maxMoves", 2);
+    unit->attacksLeft = j.value("attacksLeft", 1);
+    unit->turnsFortified = j.value("turnsFortified", 0);
+    unit->isSetUpForRangedAttack = j.value("isSetUpForRangedAttack", false);
+    unit->canAttack = j.value("canAttack", true);
+    unit->canMove = j.value("canMove", true);
+    unit->fortified = j.value("fortified", false);
+    unit->embarked = j.value("embarked", false);
+    if (j.contains("promotions"))
+        unit->promotions = j["promotions"].get<std::vector<std::string>>();
+    unit->buildCharges = j.value("buildCharges", 0);
+    unit->spreadCharges = j.value("spreadCharges", 0);
     unit->action = j.value("action", "");
+    unit->updateUniques();
+    unit->maxMoves = unit->GetMaxMovement();
     return unit;
 }
 

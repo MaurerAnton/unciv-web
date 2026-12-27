@@ -65,6 +65,14 @@ public:
 
     // Upstream CivilizationInfo.civName
     std::string civName = "Babylon";
+    // Unique owner identifier for units belonging to this civilization
+    // (0 = player, 1 = barbarians, 2+ = rival civilizations).
+    int ownerId = 0;
+    bool isPlayer = true;
+    std::string leaderName = "Nebuchadnezzar II";
+    std::string color = "#3b82f6";
+    std::string secondaryColor = "#dbeafe";
+    bool hasEverHadCity = false;
 
     CivStats civStats;
     int baseHappiness = 15;
@@ -114,6 +122,10 @@ public:
     bool IsDefeated() const;
     // be5cd0c33: four finished policy branches are a cultural victory.
     bool HasWonCulturalVictory() const;
+    bool HasWonScienceVictory() const;
+    bool HasWonDominationVictory() const;
+    int getScore() const;
+    int getMilitaryStrength() const;
 
     // 65bff0790: everything noteworthy that happened during this turn, shown as
     // a little list at the bottom left of the world screen. Cleared every turn.

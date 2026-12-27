@@ -7,6 +7,7 @@
 #include "models/CivilizationInfo.hpp"
 #include "models/GameBasics.hpp"
 #include "models/TileInfo.hpp"
+#include "models/TileMap.hpp"
 #include "models/TileResource.hpp"
 #include "game/UnCivGame.hpp"
 
@@ -86,23 +87,24 @@ bool Building::isBuildable(CityBuildings* constructions) const {
     if (!requiredTech.empty() && !(civInfo && civInfo->Tech.IsResearched(requiredTech)))
         return false;
 
-    // 4d10e1148: a wonder may only be raised once in the world, so upstream looks
-    // across every civilization's cities now, not only this one's. A game in the
-    // port holds a single civilization, whose cities are all there is to ask.
-    // cd5a3b474: except a national wonder, which is every nation's own to raise -
-    // China building its Heroic Epic does not stop anybody else raising theirs,
-    // and word of it does not travel the world as a wonder's word does.
+    // 4d10e1148: a world wonder may only be raised once across all civilizations.
     if (isWonder() && !isNationalWonder && civInfo) {
-        // Upstream (c8dd59843): also refuse when another city is *building* it.
-        for (const auto& civCity : civInfo->Cities) {
-            if (!civCity) continue;
-            // Upstream asks what each city has in hand, which never includes the
-            // work this very city has not begun yet; the port's IsBuilding is the
-            // construction the city is on, so asking it of itself would keep
-            // every wonder from ever being started.
-            if (civCity.get() == city) continue;
-            if (civCity->cityBuildings.IsBuilding(name) ||
-                civCity->cityBuildings.IsBuilt(name)) return false;
+        auto checkCiv = [&](const CivilizationInfo* check) {
+            if (!check) return true;
+            for (const auto& civCity : check->Cities) {
+                if (!civCity) continue;
+                if (civCity.get() == city) continue;
+                if (civCity->cityBuildings.IsBuilt(name)) return false;
+                if (check == civInfo && civCity->cityBuildings.IsBuilding(name)) return false;
+            }
+            return true;
+        };
+        if (civInfo->tileMap && !civInfo->tileMap->civilizations.empty()) {
+            for (const CivilizationInfo* other : civInfo->tileMap->civilizations) {
+                if (!checkCiv(other)) return false;
+            }
+        } else if (!checkCiv(civInfo)) {
+            return false;
         }
     }
 
@@ -126,7 +128,7 @@ bool Building::isBuildable(CityBuildings* constructions) const {
     // this a man with three cities could be building three Heroic Epics.
     if (isNationalWonder && civInfo) {
         for (const auto& civCity : civInfo->Cities) {
-            if (!civCity) continue;
+            if (!civCity || civCity.get() == city) continue;
             if (civCity->cityBuildings.IsBuilding(name) ||
                 civCity->cityBuildings.IsBuilt(name)) return false;
         }

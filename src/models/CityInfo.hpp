@@ -44,6 +44,11 @@ public:
     // its own - 200 of it, which is what getMaxHealth says it is made whole at.
     // A unit is measured in hundredths, a city in these.
     int health = 200;
+    // Whether this city has already fired its ranged bombardment this turn.
+    bool hasAttackedThisTurn = false;
+    // Original capital tracking for Domination victory.
+    bool isOriginalCapital = false;
+    std::string originalOwner;
 
     // 453e25ffe: the ring a city owns is remembered here, by the city, rather
     // than by the tiles themselves - upstream used to ask a tile which city was
@@ -87,10 +92,10 @@ public:
 
     // 17307f16f: the health a repaired city is brought back to.
     int getMaxHealth() const;
-    // The strength of its own walls and people - base 10, more as the
-    // civilization learns, and a tenth again for every citizen in it (upstream
-    // CityCombatant.getCityStrength, before the hundred it multiplies in).
+    // The strength of its own walls and people.
     int getStrengthForCombat() const;
+    int getRangedStrength() const;
+    std::vector<class Unit*> getBombardTargets() const;
 
     std::vector<std::string> GetLuxuryResources() const;
     // 48f56e2e8: every resource the city works and how many of each - the cities
@@ -128,11 +133,16 @@ public:
     // gold is handed over there and then and the field is ours on the spot.
     // Upstream asks for this from the city screen, which here has no button to
     // press yet, so it waits for a front end to call it.
+    bool canBuyTile(const TileInfo* tile) const;
     bool buyTile(TileInfo* tile);
     // 571000171: what a field costs to buy: fifty gold for every ring beyond
     // the city's own, and five more for each field past the seven a new city
     // starts with. Nothing knocks anything off it.
     int getGoldCostOfTile(const TileInfo* tile) const;
+    // Toggle whether a citizen works a specific tile in range.
+    bool toggleWorkTile(TileInfo* tile);
+    // Add or remove a specialist in a building that provides specialist slots.
+    bool assignSpecialist(const std::string& buildingName, const std::string& statType, int delta);
 
     // 7b2bf48e0: a city that is struck from the world leaves its mark on the
     // ground it stood on. Upstream wrote this line into a destroyCity of its

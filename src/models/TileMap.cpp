@@ -1,19 +1,18 @@
 #include "models/TileMap.hpp"
 #include "models/DisplayName.hpp"
 #include "models/CivilizationInfo.hpp"
+#include "models/Diplomacy.hpp"
 #include "models/Unit.hpp"
 #include "models/HexMath.hpp"
 #include "models/GameBasics.hpp"
 #include "models/Battle.hpp"
-// 5fa9ad064 / 8116a72fd: what the buildings standing in a city are worth, and
-// which of them go when the city falls - asked of Building itself here.
 #include "models/Building.hpp"
-// c4736f046: the map maker itself is header-only - it is included here so that
-// building TileMap.cpp type-checks it (see MapGenerator.hpp).
 #include "models/MapGenerator.hpp"
 #include <queue>
 #include <unordered_map>
+#include <unordered_set>
 #include <algorithm>
+#include <cmath>
 
 namespace unciv {
 
@@ -49,37 +48,37 @@ TileInfo* TileMap::getTileWrap(int x, int y) {
 }
 
 int TileMap::hexDistance(int x1, int y1, int x2, int y2) {
-    int q1 = x1 - (y1 - (y1 & 1)) / 2;
-    int r1 = y1;
-    int q2 = x2 - (y2 - (y2 & 1)) / 2;
-    int r2 = y2;
-    
-    int dq = std::abs(q1 - q2);
-    int dr = std::abs(r1 - r2);
-    int ds = std::abs((-q1 - r1) - (-q2 - r2));
-    
+    // Odd-q flat-top cube conversion matching HexMath and the web hex renderer.
+    const int q1 = x1;
+    const int r1 = y1 - (x1 - (x1 & 1)) / 2;
+    const int q2 = x2;
+    const int r2 = y2 - (x2 - (x2 & 1)) / 2;
+    const int dq = std::abs(q1 - q2);
+    const int dr = std::abs(r1 - r2);
+    const int ds = std::abs((-q1 - r1) - (-q2 - r2));
     return std::max({dq, dr, ds});
 }
 
 std::vector<std::pair<int, int>> TileMap::getNeighbors(int x, int y) {
     std::vector<std::pair<int, int>> neighbors;
-    
-    const int evenQ_dx[6] = {+1, 0, -1, -1, 0, +1};
-    const int evenQ_dy[6] = {0, +1, +1, 0, -1, -1};
-    const int oddQ_dx[6] = {+1, +1, 0, -1, -1, 0};
-    const int oddQ_dy[6] = {0, +1, +1, 0, -1, -1};
-    
-    const int* dx = (x % 2 == 0) ? evenQ_dx : oddQ_dx;
-    const int* dy = (x % 2 == 0) ? evenQ_dy : oddQ_dy;
-    
+    neighbors.reserve(6);
+
+    static const int evenQ_dx[6] = {+1, +1,  0, -1, -1,  0};
+    static const int evenQ_dy[6] = { 0, -1, -1, -1,  0, +1};
+    static const int oddQ_dx[6]  = {+1, +1,  0, -1, -1,  0};
+    static const int oddQ_dy[6]  = {+1,  0, -1,  0, +1, +1};
+
+    const int* dx = ((x & 1) == 0) ? evenQ_dx : oddQ_dx;
+    const int* dy = ((x & 1) == 0) ? evenQ_dy : oddQ_dy;
+
     for (int i = 0; i < 6; ++i) {
-        int nx = x + dx[i];
-        int ny = y + dy[i];
+        const int nx = x + dx[i];
+        const int ny = y + dy[i];
         if (nx >= 0 && nx < width && ny >= 0 && ny < height) {
             neighbors.push_back({nx, ny});
         }
     }
-    
+
     return neighbors;
 }
 
@@ -249,10 +248,18 @@ Unit* TileMap::placeUnitNearTile(Vector2 position, const std::string& unitName, 
             // it too, so that whoever moves it and whoever fights it can ask.
             unit->uniques = base->second->uniques;
             unit->requiredResource = base->second->requiredResource;
+            unit->requiredTech = base->second->requiredTech;
+            unit->obsoleteTech = base->second->obsoleteTech;
+            unit->upgradesTo = base->second->upgradesTo;
+            unit->sight = base->second->sight;
             unit->unitDescription = base->second->unitDescription;
             unit->buildCharges = base->second->buildCharges;
             unit->spreadCharges = base->second->spreadCharges;
             unit->promotions = base->second->promotions;
+            unit->updateUniques();
+            unit->maxMoves = unit->GetMaxMovement();
+            unit->movesLeft = static_cast<float>(unit->maxMoves);
+            unit->attacksLeft = unit->getMaxAttacks();
         }
         Unit* placed = unit.get();
         units.push_back(std::move(unit));
@@ -267,28 +274,127 @@ Unit* TileMap::placeUnitNearTile(Vector2 position, const std::string& unitName, 
 // seen, so that he cannot simply watch them gather (upstream
 // GameInfo.placeBarbarianUnit). Nothing is placed when every tile is either
 // visible or taken.
+CivilizationInfo* TileMap::getCivByOwner(int owner) const {
+    if (owner == kBarbarianOwner) return nullptr;
+    for (CivilizationInfo* civ : civilizations) {
+        if (civ && civ->ownerId == owner) return civ;
+    }
+    for (const auto& tile : tiles) {
+        if (tile && tile->civInfo && tile->civInfo->ownerId == owner) return tile->civInfo;
+    }
+    return nullptr;
+}
+
+CivilizationInfo* TileMap::getCivByName(const std::string& name) const {
+    if (name.empty()) return nullptr;
+    for (CivilizationInfo* civ : civilizations) {
+        if (civ && civ->civName == name) return civ;
+    }
+    for (const auto& tile : tiles) {
+        if (tile && tile->civInfo && tile->civInfo->civName == name) return tile->civInfo;
+    }
+    return nullptr;
+}
+
+bool TileMap::areAtWar(int ownerA, int ownerB) const {
+    if (ownerA == ownerB) return false;
+    if (ownerA == kBarbarianOwner || ownerB == kBarbarianOwner) return true;
+    const CivilizationInfo* civA = getCivByOwner(ownerA);
+    const CivilizationInfo* civB = getCivByOwner(ownerB);
+    if (!civA || !civB) return true;
+    if (!diplomacy) return true;
+    return diplomacy->areAtWar(civA->civName, civB->civName);
+}
+
+bool TileMap::canEnterTerritory(int unitOwner, const std::string& tileOwnerCivName) const {
+    if (tileOwnerCivName.empty()) return true;
+    if (unitOwner == kBarbarianOwner) return true;
+    const CivilizationInfo* unitCiv = getCivByOwner(unitOwner);
+    if (!unitCiv) return true;
+    if (unitCiv->civName == tileOwnerCivName) return true;
+    if (!diplomacy) return true;
+    if (diplomacy->areAtWar(unitCiv->civName, tileOwnerCivName)) return true;
+    return diplomacy->hasOpenBorders(unitCiv->civName, tileOwnerCivName);
+}
+
+std::unordered_map<TileInfo*, float> TileMap::getReachableTilesForUnit(const Unit* unit) const {
+    std::unordered_map<TileInfo*, float> dist;
+    if (!unit || unit->movesLeft <= 0.0f) return dist;
+    TileMap* self = const_cast<TileMap*>(this);
+    TileInfo* start = self->getTile(unit->x, unit->y);
+    if (!start) return dist;
+
+    using Node = std::pair<float, TileInfo*>;
+    auto cmp = [](const Node& a, const Node& b) { return a.first > b.first; };
+    std::priority_queue<Node, std::vector<Node>, decltype(cmp)> pq(cmp);
+    dist[start] = 0.0f;
+    pq.push({0.0f, start});
+
+    const CivilizationInfo* unitCiv = getCivByOwner(unit->owner);
+    const bool hasMachinery = unitCiv && unitCiv->Tech.IsResearched("TECH_MACHINERY");
+
+    while (!pq.empty()) {
+        auto [d, cur] = pq.top();
+        pq.pop();
+        if (d > dist[cur] + 1e-4f) continue;
+        if (d >= unit->movesLeft - 1e-4f && cur != start) continue;
+
+        for (const auto& nb : self->getNeighbors(cur->x, cur->y)) {
+            TileInfo* next = self->getTile(nb.first, nb.second);
+            if (!next || !next->isPassable() || !unitMayEnter(unit, next)) continue;
+            float step = unit->movementCostTo(next);
+            if (cur->roadStatus != RoadStatus::None && next->roadStatus != RoadStatus::None) {
+                step = (cur->roadStatus == RoadStatus::Railroad &&
+                        next->roadStatus == RoadStatus::Railroad)
+                           ? 0.1f
+                           : (hasMachinery ? (1.0f / 3.0f) : 0.5f);
+            }
+            float nextDist = d + step;
+            if (nextDist > unit->movesLeft) {
+                if (d < unit->movesLeft - 1e-4f) nextDist = unit->movesLeft;
+                else continue;
+            }
+            auto it = dist.find(next);
+            if (it == dist.end() || nextDist < it->second - 1e-4f) {
+                dist[next] = nextDist;
+                if (nextDist < unit->movesLeft - 1e-4f) pq.push({nextDist, next});
+            }
+        }
+    }
+    dist.erase(start);
+    return dist;
+}
+
 std::vector<TileInfo*> TileMap::getTilesViewableTo(int owner) const {
-    std::vector<TileInfo*> viewable;
+    std::unordered_set<TileInfo*> seenSet;
+    const CivilizationInfo* civ = getCivByOwner(owner);
+    const std::string ownCivName = civ ? civ->civName : std::string();
+
     for (const auto& ownedTile : tiles) {
         TileInfo* tile = ownedTile.get();
         if (!tile) continue;
-        bool seenByOwner = false;
-        // 398b612d8: how far the tile sees is how far the unit standing on it
-        // can make out - two tiles as a rule, and one less for a siege engine.
-        int sightDistance = 2;
         for (int unitId : tile->unitIds) {
             Unit* unit = UnitRegistry::instance().findById(unitId);
             if (unit && unit->owner == owner) {
-                seenByOwner = true;
-                sightDistance = unit->getVisibilityRange();
-                break;
+                const int sightDistance = unit->getVisibilityRange();
+                for (TileInfo* seen : getViewableTiles(Vector2((float)tile->x, (float)tile->y), sightDistance))
+                    if (seen) seenSet.insert(seen);
             }
         }
-        if (!seenByOwner) continue;
-        for (TileInfo* seen : getViewableTiles(Vector2((float)tile->x, (float)tile->y), sightDistance))
-            viewable.push_back(seen);
+        if (!ownCivName.empty() && tile->owner == ownCivName) {
+            seenSet.insert(tile);
+            for (TileInfo* nb : getTilesInDistance(Vector2((float)tile->x, (float)tile->y), 1))
+                if (nb) seenSet.insert(nb);
+        }
     }
-    return viewable;
+    if (civ) {
+        for (const auto& city : civ->Cities) {
+            if (!city) continue;
+            for (TileInfo* seen : getViewableTiles(city->cityLocation, 2))
+                if (seen) seenSet.insert(seen);
+        }
+    }
+    return std::vector<TileInfo*>(seenSet.begin(), seenSet.end());
 }
 
 std::vector<TileInfo*> TileMap::tilesWithIdleUnits(int owner) const {
@@ -388,21 +494,20 @@ bool TileMap::moveUnitToTile(Unit* unit, TileInfo* destination, float movementCo
     // d47d59146: entering the tile is what costs movement, and a unit may not
     // spend more than it has left.
     unit->movesLeft = std::max(0.f, unit->movesLeft - movementCost);
-    // c71f32073: a unit told to sleep wakes as soon as it moves - sleep kept it
-    // from being picked whenever something wanted doing, and it has plainly
-    // been doing something since. Upstream clears the same order for a unit that
-    // dug in or set itself up to shoot; nothing in the port digs in yet.
-    if (unit->action == "sleep") unit->action.clear();
+    // c71f32073: moving wakes a sleeping, fortified, or set-up unit.
+    if (unit->action == "sleep" || unit->action == "fortify" || unit->action == "fortify_heal")
+        unit->action.clear();
+    unit->fortified = false;
+    unit->turnsFortified = 0;
+    unit->isSetUpForRangedAttack = false;
     return true;
 }
 
 bool TileMap::unitMayEnter(const Unit* unit, const TileInfo* tile) const {
     if (!unit || !tile) return false;
+    if (!tile->isPassable() || tile->isWater()) return false;
     if (!tile->unitIds.empty()) return false;
-    // 9c8e173f4: no unit walks on water. Upstream asks whether the ground is of
-    // the water kind and whether the unit is one of those that go on land - and
-    // every unit there is, is. Ships and the ability to carry them come later.
-    if (tile->isWater()) return false;
+    if (!tile->owner.empty() && !canEnterTerritory(unit->owner, tile->owner)) return false;
     if (!tile->IsCityCenter() || tile->owner.empty()) return true;
     // Barbarians hold no ground of their own, so every city is somebody else's.
     if (unit->owner == kBarbarianOwner) return false;
@@ -456,28 +561,36 @@ std::unique_ptr<TileMap> TileMap::fromJson(const nlohmann::json& j) {
 // walk further than the tile next door (upstream asks the map which tiles are
 // within reach, which for a single step is the same thing).
 bool Battle::canReach(const Unit* attacker, TileInfo* defenderTile) {
-    if (!attacker || !defenderTile || attacker->movesLeft <= 0.0f) return false;
+    if (!attacker || !defenderTile) return false;
+    if (attacker->isCivilian()) return false;
+    if (attacker->movesLeft <= 0.0f || attacker->attacksLeft <= 0) return false;
+    if (attacker->hasUnique("Must set up to ranged attack") && !attacker->isSetUpForRangedAttack)
+        return false;
     const int distance = TileMap::hexDistance(attacker->x, attacker->y, defenderTile->x, defenderTile->y);
-    // b59e235df: a bow reaches as far as it shoots, not as far as its owner could
-    // walk this turn - two tiles for everything in Units.json that carries one.
-    // 2d302ea2d: a catapult shoots from afar as well.
     if (attacker->isRanged())
-        return distance <= (attacker->range > 0 ? attacker->range : 2);
+        return distance <= attacker->getAttackRange();
     return distance <= 1;
 }
 
 Battle::ModifierMap Battle::getAttackModifiers(const Unit* attacker, const Unit* defender,
                                                const TileInfo* defenderTile,
                                                bool defenderIsCity) {
-    // 2d302ea2d: whatever the attacker carries against the kind of enemy he is
-    // facing counts first - a spear against a horse, a catapult against a wall.
-    ModifierMap modifiers = getGeneralModifiers(attacker, defender, defenderIsCity);
+    ModifierMap modifiers = getGeneralModifiers(attacker, defender, defenderIsCity, defenderTile);
     if (!attacker || !defenderTile) return modifiers;
-    // 9978ec526: only men going in with swords get the better of numbers - and a
-    // man on a horse is one of them (2d302ea2d).
+    if (!defenderIsCity) {
+        const bool rough = isRoughTerrain(defenderTile);
+        float terrainPromo = 0.0f;
+        for (const std::string& unique : attacker->getUniques()) {
+            if (rough && unique == "+15% Strength in Rough terrain") terrainPromo += 0.15f;
+            if (!rough && unique == "+15% Strength in Open terrain") terrainPromo += 0.15f;
+        }
+        if (terrainPromo > 0.0f)
+            modifiers[rough ? "Rough terrain promo" : "Open terrain promo"] = terrainPromo;
+    }
     if (!attacker->isMelee()) return modifiers;
     TileMap* tileMap = defenderTile->civInfo ? defenderTile->civInfo->tileMap : nullptr;
     if (!tileMap) return modifiers;
+
     int surrounding = 0;
     for (const auto& neighbour : defenderTile->getNeighbors()) {
         TileInfo* tile = tileMap->getTile(neighbour.first, neighbour.second);
@@ -485,12 +598,34 @@ Battle::ModifierMap Battle::getAttackModifiers(const Unit* attacker, const Unit*
         for (int unitId : tile->unitIds) {
             const Unit* unit = UnitRegistry::instance().findById(unitId);
             if (!unit || unit->owner != attacker->owner) continue;
-            if (!unit->isMelee()) continue; // 2d302ea2d
+            if (!unit->isMelee()) continue;
             surrounding++;
-            break; // one man to a tile is enough
+            break;
         }
     }
     if (surrounding > 1) modifiers["Flanking"] = 0.15f;
+
+    if (const CivilizationInfo* ownCiv = civilizationOf(attacker, defenderTile);
+        ownCiv && ownCiv->hasPolicy("Dicipline")) {
+        TileInfo* attackerTile = tileMap->getTile(attacker->x, attacker->y);
+        if (attackerTile) {
+            bool hasAllyAdjacent = false;
+            for (const auto& nb : attackerTile->getNeighbors()) {
+                TileInfo* nearTile = tileMap->getTile(nb.first, nb.second);
+                if (!nearTile) continue;
+                for (int unitId : nearTile->unitIds) {
+                    const Unit* ally = UnitRegistry::instance().findById(unitId);
+                    if (ally && ally != attacker && ally->owner == attacker->owner &&
+                        !ally->isCivilian()) {
+                        hasAllyAdjacent = true;
+                        break;
+                    }
+                }
+                if (hasAllyAdjacent) break;
+            }
+            if (hasAllyAdjacent) modifiers["Discipline"] = 0.15f;
+        }
+    }
     return modifiers;
 }
 
@@ -551,6 +686,9 @@ BattlePreview Battle::previewAgainstCity(const Unit* attacker, const CityInfo* c
     result.defenderName = city->Name;
     result.attackerHealth = attacker->health;
     result.defenderHealth = city->health;
+    result.attackerModifiers = getAttackModifiers(attacker, nullptr, cityTile, true);
+    result.attackerStrength = getAttackingStrength(attacker, nullptr, cityTile, true);
+    result.defenderStrength = getDefendingStrength(city, cityTile);
     result.damageToDefender = calculateDamageToCity(attacker, city, cityTile);
     result.damageToAttacker = calculateDamageFromCity(attacker, city, cityTile);
     (void)attackerTile; // the city's own ground is the one that matters
@@ -563,25 +701,33 @@ BattlePreview Battle::previewAgainstCity(const Unit* attacker, const CityInfo* c
     return result;
 }
 
-// 17307f16f: the civilization that owns these units. A game in the port has one,
-// so every unit of kPlayerOwner belongs to that one; the Barbarians own nothing
-// and cannot take a city for anybody.
 CivilizationInfo* civInfoOf(TileMap* tileMap, int owner) {
-    if (owner == kBarbarianOwner) return nullptr;
-    for (const auto& tile : tileMap->tiles)
-        if (tile && tile->civInfo) return tile->civInfo;
-    return nullptr;
+    if (!tileMap || owner == kBarbarianOwner) return nullptr;
+    return tileMap->getCivByOwner(owner);
 }
 
-// 17307f16f: taking a city - the prize changes hands at half its health, its
-// culture is spent and whoever was standing on its tile has gone. Upstream also
-// moves the palace out of a captured capital; the port's cities carry no palace
-// yet (IsCapital answers for a different reason), so that part waits.
+static void awardCombatXp(Unit* unit, int baseXp, int enemyOwner, TileMap* tileMap) {
+    if (!unit || unit->isCivilian() || baseXp <= 0) return;
+    if (enemyOwner == kBarbarianOwner && unit->experience >= 30) return;
+    int gained = baseXp;
+    if (tileMap) {
+        if (CivilizationInfo* civ = tileMap->getCivByOwner(unit->owner);
+            civ && civ->hasPolicy("Military Tradition")) {
+            gained = static_cast<int>(std::lround(gained * 1.5f));
+        }
+    }
+    if (enemyOwner == kBarbarianOwner)
+        unit->experience = std::min(30, unit->experience + gained);
+    else
+        unit->experience += gained;
+}
+
 void conquerCity(Unit* attacker, CityInfo* city, TileMap* tileMap) {
     CivilizationInfo* taker = civInfoOf(tileMap, attacker->owner);
     CivilizationInfo* loser = city->civInfo;
     if (!taker || !loser || taker == loser) return;
 
+    const bool wasLoserCapital = city->IsCapital();
     std::unique_ptr<CityInfo> taken;
     for (auto it = loser->Cities.begin(); it != loser->Cities.end(); ++it) {
         if (it->get() != city) continue;
@@ -591,16 +737,20 @@ void conquerCity(Unit* attacker, CityInfo* city, TileMap* tileMap) {
     }
     if (!taken) return;
 
-    // b5adf08db: a city taken by force used to arrive with more people placed
-    // than it has souls, and began its new life earning yields for men who were
-    // not there. It puts off the surplus before it changes hands - specialists
-    // first, then the worst-worked field (44be2b6d6).
-    // 6934ed0b0: it has to be here, while the fields still answer to the city.
-    // Said after the hand-over, the asking found nobody to send home and came
-    // to nothing, which is why upstream moved the call up.
-    city->unassignExtraPopulation();
+    if (wasLoserCapital) {
+        city->cityBuildings.removeBuilding("Palace");
+        if (!loser->Cities.empty() && loser->Cities[0]) {
+            loser->Cities[0]->cityBuildings.addBuilding("Palace");
+            loser->Cities[0]->updateCityStats();
+        }
+    }
 
-    // Its tiles go with it - the ring it first claimed is the new owner's.
+    city->unassignExtraPopulation();
+    if (city->population > 1) {
+        city->population = std::max(1, city->population / 2);
+        city->unassignExtraPopulation();
+    }
+
     for (TileInfo* tile : tileMap->getTilesInDistance(city->cityLocation, 1)) {
         if (!tile) continue;
         tile->owner = taker->civName;
@@ -609,14 +759,8 @@ void conquerCity(Unit* attacker, CityInfo* city, TileMap* tileMap) {
     city->civInfo = taker;
     city->cultureStored = 0;
     city->tilesClaimed = 0;
-    city->health = city->getMaxHealth() / 2; // cities recover to half health
+    city->health = city->getMaxHealth() / 2;
 
-    // 8116a72fd: a national wonder belongs to a nation, not to its walls, and
-    // cannot be made to serve another - whatever of that kind stood in the city
-    // goes when it changes hands. Upstream asks which buildings must be standing
-    // in every city before one may be built anywhere, which is what a national
-    // wonder is; the port's own files say so with a flag instead, so both are
-    // asked after and the wonder is torn down either way.
     auto& builtBuildings = city->cityBuildings.BuiltBuildings;
     for (auto it = builtBuildings.begin(); it != builtBuildings.end();) {
         Building* standing = city->cityBuildings.GetGameBuilding(*it);
@@ -628,10 +772,8 @@ void conquerCity(Unit* attacker, CityInfo* city, TileMap* tileMap) {
     }
 
     taker->Cities.push_back(std::move(taken));
+    taker->hasEverHadCity = true;
 
-    // af8b30778: the borders it had earned before are gone with the conquest, so
-    // whatever its citizens were working out there is no longer theirs - each of
-    // them is put back to work inside the new walls.
     for (const auto& tile : tileMap->tiles) {
         if (!tile || tile->workingCity != city->Name) continue;
         if (TileMap::hexDistance(tile->x, tile->y, (int)city->cityLocation.x,
@@ -644,43 +786,48 @@ void conquerCity(Unit* attacker, CityInfo* city, TileMap* tileMap) {
     TileInfo* cityTile = tileMap->getTile(static_cast<int>(city->cityLocation.x),
                                           static_cast<int>(city->cityLocation.y));
     if (cityTile) {
-        for (int unitId : cityTile->unitIds) {
+        std::vector<int> toRemove = cityTile->unitIds;
+        for (int unitId : toRemove) {
             Unit* standing = UnitRegistry::instance().findById(unitId);
             if (standing && standing != attacker) tileMap->removeUnit(standing);
         }
-        // 7ff81ac90: whoever took the city walks in and stands in it - the same
-        // move a man makes onto ground he has just cleared of its defender, only
-        // onto the city centre itself.
         tileMap->moveUnitToTile(attacker, cityTile, static_cast<float>(attacker->movesLeft));
     }
 
+    city->updateCityStats();
+
+    if (tileMap->diplomacy)
+        tileMap->diplomacy->recordCasualty(loser->civName, taker->civName, 25);
+
     taker->addNotification("We have conquered the city of " + city->Name + "!",
                            city->cityLocation);
-    // 3eaf1afef: taking somebody's last city is not always the end of them - a
-    // settler abroad can start again, and then there is nothing to announce.
-    if (loser->IsDefeated())
+    loser->addNotification(taker->civName + " has conquered our city of " + city->Name + "!",
+                           city->cityLocation);
+    if (loser->IsDefeated()) {
         taker->addNotification("The " + loser->civName + " civilization has been destroyed!");
+    }
 }
 
 void Battle::attackCity(Unit* attacker, CityInfo* city, TileMap* tileMapIn) {
-    if (!attacker || !city || !tileMapIn || !city->civInfo || attacker == nullptr) return;
+    if (!attacker || !city || !tileMapIn || !city->civInfo) return;
     TileInfo* cityTile = tileMapIn->getTile(static_cast<int>(city->cityLocation.x),
                                             static_cast<int>(city->cityLocation.y));
-    if (!cityTile) return;
-    // e1018371b: a city is somebody's as much as a unit is, so whoever owns it
-    // hears what became of it - and a city is named on its own in the message
-    // rather than as though it were a unit of theirs (" Babylon", not "our
-    // Babylon"), which is what this commit put right upstream.
+    if (!cityTile || !canReach(attacker, cityTile)) return;
+    if (!tileMapIn->areAtWar(attacker->owner, city->civInfo->ownerId)) return;
+
     const std::string attackerName = attacker->getName();
     const std::string cityName = city->Name;
+    const int attackerOwner = attacker->owner;
+    const bool attackerWasRanged = attacker->isRanged();
+    const bool attackerWasMelee = attacker->isMelee();
+    const bool canMoveAfter = attacker->hasUnique("Can move after attacking");
     CivilizationInfo* held = city->civInfo;
+    const int defenderOwner = held->ownerId;
 
     int damageToCity = calculateDamageToCity(attacker, city, cityTile);
     int damageToAttacker = calculateDamageFromCity(attacker, city, cityTile);
+    bool attackerDestroyed = false;
 
-    // Close quarters again: a point lands on one side or the other until one of
-    // them cannot take any more. Upstream wrote the same loop for two units and
-    // simply substituted the city for the defender.
     while (damageToCity + damageToAttacker > 0) {
         if (std::rand() % (damageToCity + damageToAttacker) < damageToCity) {
             --damageToCity;
@@ -689,36 +836,107 @@ void Battle::attackCity(Unit* attacker, CityInfo* city, TileMap* tileMapIn) {
         } else {
             --damageToAttacker;
             attacker->health -= 1;
-            if (attacker->health <= 0) { tileMapIn->removeUnit(attacker); break; }
+            if (attacker->health <= 0) {
+                attackerDestroyed = true;
+                tileMapIn->removeUnit(attacker);
+                break;
+            }
         }
     }
 
-    // 17307f16f: a city holding on by its last point, and a foot soldier at its
-    // gate, changes hands.
-    // 2d302ea2d: whoever rides in may take a city as well as whoever walks in.
-    const bool cityFell = city->health <= 1 && attacker->health > 0 && attacker->isMelee();
+    const bool cityFell = !attackerDestroyed && city->health <= 1 && attackerWasMelee;
     if (cityFell) conquerCity(attacker, city, tileMapIn);
-    // Somebody has to be there to take it: upstream's barbarians hold no cities
-    // of their own either, so a wall they bring down stays down rather than
-    // changing hands.
     const bool cityTaken = cityFell && city->civInfo != held;
 
-    if (held && held == civInfoOf(tileMapIn, kPlayerOwner)) {
-        const std::string whatHappened = attacker->health <= 0 ? " was destroyed while attacking"
-                                       : cityTaken            ? " has destroyed"
-                                                              : " has attacked";
+    if (held && held->isPlayer) {
+        const std::string whatHappened = attackerDestroyed ? " was destroyed while attacking"
+                                       : cityTaken        ? " has conquered"
+                                                          : " has attacked";
         held->addNotification("An enemy " + attackerName + whatHappened + " " + cityName,
                               city->cityLocation);
     }
 
-    // The attacker moves onto the ground it fought for, and the fight was his
-    // whole turn - afa647874: unless he rode in on a horse, in which case he has
-    // a step of his turn left of it.
-    if (attacker->health > 0)
-        attacker->movesLeft = attacker->hasUnique("Can move after attacking")
-                                  ? std::max(0.0f, attacker->movesLeft - 1.0f)
-                                  : 0.0f;
-    attacker->action.clear();
+    if (!attackerDestroyed) {
+        awardCombatXp(attacker, attackerWasRanged ? 3 : 5, defenderOwner, tileMapIn);
+        attacker->attacksLeft = std::max(0, attacker->attacksLeft - 1);
+        attacker->fortified = false;
+        attacker->turnsFortified = 0;
+        if (attacker->attacksLeft > 0 || canMoveAfter)
+            attacker->movesLeft = std::max(0.0f, attacker->movesLeft - 1.0f);
+        else
+            attacker->movesLeft = 0.0f;
+        attacker->action.clear();
+    } else if (tileMapIn->diplomacy) {
+        if (CivilizationInfo* attCiv = tileMapIn->getCivByOwner(attackerOwner))
+            tileMapIn->diplomacy->recordCasualty(attCiv->civName, held->civName, 8);
+    }
+}
+
+BattlePreview Battle::previewCityBombard(const CityInfo* city, const Unit* defender,
+                                         const TileInfo* defenderTile) {
+    BattlePreview result;
+    if (!city || !defender) return result;
+    result.valid = true;
+    result.attackerName = city->Name;
+    result.defenderName = defender->getName();
+    result.attackerHealth = city->health;
+    result.defenderHealth = defender->health;
+    const float attackStr = static_cast<float>(city->getRangedStrength());
+    ModifierMap defMods = getDefenceModifiers(defender, defenderTile, nullptr);
+    float cover = 0.0f;
+    for (const std::string& unique : defender->getUniques())
+        if (unique == "+33% Defense vs Ranged") cover += 0.33f;
+    if (cover > 0.0f) defMods["Cover"] = cover;
+    const float defStr = static_cast<float>(defender->strength) *
+                         modifiersToMultiplicationBonus(defMods);
+    result.attackerStrength = attackStr;
+    result.defenderStrength = defStr;
+    result.defenderModifiers = defMods;
+    int dmg = (defStr > 0.0f) ? static_cast<int>((attackStr / defStr) * 30.0f) : 0;
+    dmg = std::max(1, std::min(defender->health, dmg));
+    result.damageToDefender = dmg;
+    result.damageToAttacker = 0;
+    result.attackerHealthAfter = city->health;
+    result.defenderHealthAfter = defender->health - dmg;
+    return result;
+}
+
+bool Battle::cityAttackUnit(CityInfo* city, Unit* defender, TileMap* tileMapIn) {
+    if (!city || !defender || !tileMapIn || !city->civInfo) return false;
+    if (city->hasAttackedThisTurn) return false;
+    if (!tileMapIn->areAtWar(city->civInfo->ownerId, defender->owner)) return false;
+    const int dist = TileMap::hexDistance((int)city->cityLocation.x, (int)city->cityLocation.y,
+                                          defender->x, defender->y);
+    if (dist > 2) return false;
+    TileInfo* defTile = tileMapIn->getTile(defender->x, defender->y);
+    if (!defTile) return false;
+
+    const BattlePreview odds = previewCityBombard(city, defender, defTile);
+    const int defenderOwner = defender->owner;
+    const int defenderStrength = defender->strength;
+    const std::string defName = defender->getName();
+    defender->health -= odds.damageToDefender;
+    city->hasAttackedThisTurn = true;
+
+    const bool destroyed = defender->health <= 0;
+    if (destroyed) {
+        if (city->civInfo->hasPolicy("Honor Complete"))
+            city->civInfo->civStats.gold += static_cast<float>(defenderStrength);
+        if (tileMapIn->diplomacy) {
+            if (CivilizationInfo* defCiv = tileMapIn->getCivByOwner(defenderOwner))
+                tileMapIn->diplomacy->recordCasualty(defCiv->civName, city->civInfo->civName, 8);
+        }
+        tileMapIn->removeUnit(defender);
+    } else {
+        awardCombatXp(defender, 2, city->civInfo->ownerId, tileMapIn);
+    }
+
+    if (CivilizationInfo* defCiv = tileMapIn->getCivByOwner(defenderOwner);
+        defCiv && defCiv->isPlayer) {
+        defCiv->addNotification(city->Name + (destroyed ? " has destroyed our " : " has bombarded our ") +
+                                defName, city->cityLocation);
+    }
+    return true;
 }
 
 void Battle::attack(Unit* attacker, Unit* defender, TileMap* tileMapIn) {
@@ -726,39 +944,56 @@ void Battle::attack(Unit* attacker, Unit* defender, TileMap* tileMapIn) {
     TileInfo* attackerTile = tileMapIn->getTile(attacker->x, attacker->y);
     TileInfo* defenderTile = tileMapIn->getTile(defender->x, defender->y);
     if (!attackerTile || !defenderTile) return;
-    // 889072c72: whoever was attacked hears about it, by the name of the unit
-    // that hit him - read now, while both sides are still around to be named.
+    if (!canReach(attacker, defenderTile)) return;
+    if (!tileMapIn->areAtWar(attacker->owner, defender->owner)) return;
+
     const std::string attackerName = attacker->getName();
     const std::string defenderName = defender->getName();
+    const int attackerOwner = attacker->owner;
+    const int defenderOwner = defender->owner;
+    const int attackerBaseStrength = std::max(attacker->strength, attacker->rangedStrength);
+    const int defenderBaseStrength = std::max(defender->strength, defender->rangedStrength);
+    const bool attackerIsRanged = attacker->isRanged();
+    const bool canMoveAfter = attacker->hasUnique("Can move after attacking");
+    const bool defenderIsCivilian = defender->isCivilian();
+    const Vector2 defLoc((float)defenderTile->x, (float)defenderTile->y);
 
-    // 7ff9f1794: whoever is being attacked gets the help of his own ground.
+    if (defenderIsCivilian && !attackerIsRanged) {
+        const bool wasSettler = NameEquals(defenderName, "Settler");
+        tileMapIn->removeUnit(defender);
+        tileMapIn->moveUnitToTile(attacker, defenderTile, attacker->movesLeft);
+        attacker->attacksLeft = std::max(0, attacker->attacksLeft - 1);
+        attacker->movesLeft = canMoveAfter ? std::max(0.0f, attacker->movesLeft - 1.0f) : 0.0f;
+        attacker->action.clear();
+        if (attackerOwner != kBarbarianOwner) {
+            tileMapIn->placeUnitNearTile(defLoc, wasSettler ? "Worker" : defenderName, attackerOwner);
+            if (CivilizationInfo* attCiv = tileMapIn->getCivByOwner(attackerOwner); attCiv && attCiv->isPlayer)
+                attCiv->addNotification("Our " + attackerName + " captured an enemy " + defenderName + "!", defLoc);
+        }
+        if (CivilizationInfo* defCiv = tileMapIn->getCivByOwner(defenderOwner); defCiv && defCiv->isPlayer)
+            defCiv->addNotification("Our " + defenderName + " was captured by an enemy " + attackerName + "!", defLoc);
+        return;
+    }
+
     int damageToDefender = calculateDamageToDefender(attacker, defender, defenderTile);
-    // abaf39a15: whoever only shoots from afar is not hurt by it.
     int damageToAttacker = calculateDamageToAttacker(attacker, defender, attackerTile);
+    bool attackerDestroyed = false;
+    bool defenderDestroyed = false;
 
-    // 2d302ea2d: a catapult shoots and is not shot back at either.
-    if (attacker->isRanged()) {
-        // An archer shoots and is not shot back at - the defender's own damage
-        // only counts in a fight at close quarters.
+    if (attackerIsRanged) {
         defender->health -= damageToDefender;
         if (defender->health <= 0) {
+            defenderDestroyed = true;
             tileMapIn->removeUnit(defender);
-            tileMapIn->moveUnitToTile(attacker, defenderTile, attacker->movesLeft);
         }
     } else {
-        // Close quarters: a point of damage lands on one side or the other until
-        // one of them has none left. Upstream asks for the tile again every
-        // round; here the tile of each unit is the one it stood on.
-        if (attackerTile != defenderTile)
-            attackerTile = attacker->headTowards(tileMapIn, attackerTile,
-                                                 Vector2((float)defenderTile->x, (float)defenderTile->y));
         while (damageToDefender + damageToAttacker > 0) {
             if (std::rand() % (damageToDefender + damageToAttacker) < damageToDefender) {
                 --damageToDefender;
                 defender->health -= 1;
                 if (defender->health <= 0) {
+                    defenderDestroyed = true;
                     tileMapIn->removeUnit(defender);
-                    // The ground the dead unit stood on is taken by the winner.
                     tileMapIn->moveUnitToTile(attacker, defenderTile, attacker->movesLeft);
                     break;
                 }
@@ -766,6 +1001,7 @@ void Battle::attack(Unit* attacker, Unit* defender, TileMap* tileMapIn) {
                 --damageToAttacker;
                 attacker->health -= 1;
                 if (attacker->health <= 0) {
+                    attackerDestroyed = true;
                     tileMapIn->removeUnit(attacker);
                     break;
                 }
@@ -773,57 +1009,74 @@ void Battle::attack(Unit* attacker, Unit* defender, TileMap* tileMapIn) {
         }
     }
 
-    // 889072c72: once the dust has settled, whoever owned the unit that was
-    // attacked is told what became of it.
-    const bool attackerDestroyed = attacker->health <= 0;
-    const bool defenderDestroyed = defender->health <= 0;
-    if (defenderTile->civInfo && defender->owner == kPlayerOwner) {
-        const std::string whatHappened = attackerDestroyed ? " was destroyed while attacking"
-                                       : defenderDestroyed ? " has destroyed"
-                                       : " has attacked";
-        defenderTile->civInfo->addNotification("An enemy " + attackerName + whatHappened +
-                                               " our " + defenderName);
+    if (!attackerDestroyed) {
+        awardCombatXp(attacker, attackerIsRanged ? 2 : 5, defenderOwner, tileMapIn);
+        attacker->attacksLeft = std::max(0, attacker->attacksLeft - 1);
+        attacker->fortified = false;
+        attacker->turnsFortified = 0;
+        if (attacker->attacksLeft > 0 || canMoveAfter)
+            attacker->movesLeft = std::max(0.0f, attacker->movesLeft - 1.0f);
+        else
+            attacker->movesLeft = 0.0f;
+        attacker->action.clear();
+    }
+    if (!defenderDestroyed) {
+        awardCombatXp(defender, attackerIsRanged ? 2 : 4, attackerOwner, tileMapIn);
     }
 
-    // Fighting costs the turn, win or lose - afa647874: except for a man on a
-    // horse, who rides on after the charge and keeps whatever he still has left
-    // of his turn less the one step the fight itself took.
-    attacker->movesLeft = attacker->hasUnique("Can move after attacking")
-                              ? std::max(0.0f, attacker->movesLeft - 1.0f)
-                              : 0.0f;
-    attacker->action.clear();
+    if (defenderDestroyed) {
+        if (CivilizationInfo* attCiv = tileMapIn->getCivByOwner(attackerOwner)) {
+            if (attCiv->hasPolicy("Honor Complete"))
+                attCiv->civStats.gold += static_cast<float>(defenderBaseStrength);
+            if (tileMapIn->diplomacy) {
+                if (CivilizationInfo* defCiv = tileMapIn->getCivByOwner(defenderOwner))
+                    tileMapIn->diplomacy->recordCasualty(defCiv->civName, attCiv->civName, 8);
+            }
+        }
+    }
+    if (attackerDestroyed) {
+        if (CivilizationInfo* defCiv = tileMapIn->getCivByOwner(defenderOwner)) {
+            if (defCiv->hasPolicy("Honor Complete"))
+                defCiv->civStats.gold += static_cast<float>(attackerBaseStrength);
+            if (tileMapIn->diplomacy) {
+                if (CivilizationInfo* attCiv = tileMapIn->getCivByOwner(attackerOwner))
+                    tileMapIn->diplomacy->recordCasualty(attCiv->civName, defCiv->civName, 8);
+            }
+        }
+    }
+
+    if (CivilizationInfo* defCiv = tileMapIn->getCivByOwner(defenderOwner);
+        defCiv && defCiv->isPlayer) {
+        const std::string whatHappened = attackerDestroyed ? " was destroyed while attacking"
+                                       : defenderDestroyed ? " has destroyed"
+                                                           : " has attacked";
+        defCiv->addNotification("An enemy " + attackerName + whatHappened +
+                                " our " + defenderName, defLoc);
+    }
 }
 
 // ------------------------------------------------- everyone else's turn
 
 namespace {
 
-// The first unit standing on a tile that belongs to somebody other than 'owner'.
-Unit* unitOfOtherOwnerOn(TileInfo* tile, int owner) {
-    if (!tile) return nullptr;
+Unit* unitOfOtherOwnerOn(TileMap* tileMap, TileInfo* tile, int owner) {
+    if (!tile || !tileMap) return nullptr;
     for (int unitId : tile->unitIds) {
         Unit* unit = UnitRegistry::instance().findById(unitId);
-        if (unit && unit->owner != owner) return unit;
+        if (unit && unit->owner != owner && tileMap->areAtWar(owner, unit->owner)) return unit;
     }
     return nullptr;
 }
 
-// 461bea0cb: ground a hurt unit would rather mend on. Upstream compares the name
-// of the civilization the tile belongs to with the one the unit belongs to; the
-// port's units know their owner as a number, so the barbarians - who hold no
-// ground anywhere - treat anything unclaimed as home.
 bool isFriendlyTo(const Unit* unit, const TileInfo* tile, const std::string& civName) {
     if (!unit || !tile) return false;
     if (unit->owner == kBarbarianOwner) return tile->owner.empty();
     return !civName.empty() && tile->owner == civName;
 }
 
-// Whoever plays against the barbarians - their name is what the tiles around the
-// capital are marked with.
 std::string civNameOf(TileMap* tileMap, int owner) {
-    if (owner == kBarbarianOwner) return std::string();
-    for (const auto& owned : tileMap->tiles)
-        if (owned && owned->civInfo) return owned->civInfo->civName;
+    if (!tileMap || owner == kBarbarianOwner) return std::string();
+    if (CivilizationInfo* civ = tileMap->getCivByOwner(owner)) return civ->civName;
     return std::string();
 }
 
@@ -836,10 +1089,20 @@ void Battle::automateMoves(TileMap* tileMapIn, int owner) {
     // and raises soldiers - "Archer" for now, since that is the ranged unit the
     // port has. Upstream asks an Automation object to choose; here it is one
     // line in the same place in the turn.
-    if (CivilizationInfo* automated = civInfoOf(tileMapIn, owner))
-        for (const auto& city : automated->Cities)
-            if (city && city->health < city->getMaxHealth())
+    if (CivilizationInfo* automated = civInfoOf(tileMapIn, owner)) {
+        for (const auto& city : automated->Cities) {
+            if (!city) continue;
+            auto targets = city->getBombardTargets();
+            if (!targets.empty()) {
+                Unit* best = targets[0];
+                for (Unit* candidate : targets)
+                    if (candidate && candidate->health < best->health) best = candidate;
+                cityAttackUnit(city.get(), best, tileMapIn);
+            }
+            if (city->health < city->getMaxHealth())
                 city->cityBuildings.CurrentBuilding = "Archer";
+        }
+    }
 
     // Whoever moves may well not survive it, so the turn is worked through from
     // a list of numbers rather than from the units themselves.
@@ -888,32 +1151,50 @@ void Battle::automateMoves(TileMap* tileMapIn, int owner) {
             }
         };
 
-        // 541c73a9a: a unit too hurt to be of use does nothing else.
-        if (unit->health < 50) { healUnit(unit, tile); continue; }
+        if (unit->canPromote()) {
+            auto promos = unit->availablePromotions();
+            if (!promos.empty()) {
+                if (unit->health < 60 && std::find(promos.begin(), promos.end(), "Heal Instantly") != promos.end())
+                    unit->addPromotion("Heal Instantly");
+                else {
+                    for (const std::string& p : promos) {
+                        if (p != "Heal Instantly") { unit->addPromotion(p); break; }
+                    }
+                }
+            }
+        }
+        if (unit->hasUnique("Must set up to ranged attack") && !unit->isSetUpForRangedAttack &&
+            unit->movesLeft >= 1.0f) {
+            unit->isSetUpForRangedAttack = true;
+            unit->movesLeft = std::max(0.0f, unit->movesLeft - 1.0f);
+            if (unit->movesLeft <= 0.0f) continue;
+        }
+        if (unit->health < 45 && !unit->isCivilian()) { healUnit(unit, tile); continue; }
 
-        // 8268c0c56: upstream's settlers used to ask every tile within five for
-        // its worth before moving one step, and spent most of a turn doing it.
-        // The port's settler founds where it stands if it may, which is the shape
-        // of the same decision without the search.
-        // bfe43b67c: civilians have their own work to do, and a turn spent
-        // founding a city or building an improvement is not spent charging at
-        // whoever is nearest. The port only ever automates the barbarians, who
-        // raise neither, so this is the shape of the rule rather than something
-        // that happens in a game today.
-        // ec760e660 and 3cd21c4b8: upstream's settler looked no further than five
-        // tiles for somewhere to build, and crashed when every one of them was
-        // spoken for - it now widens the search to everything the civilization
-        // can see, and gives up quietly when there is nothing even there. The
-        // port's settler founds where it stands, so neither fix has anywhere to
-        // go. d3799a0c6: and when there is nowhere to build within five tiles he
-        // walks to the edge of what he can reach and tries again from there,
-        // which the port has no room for either.
-        if (unit->isCivilian() && tile->civInfo) {
-            CivilizationInfo* civInfo = tile->civInfo;
+        if (unit->isCivilian()) {
+            CivilizationInfo* civInfo = civInfoOf(tileMapIn, owner);
+            if (!civInfo) continue;
             if (NameEquals(unit->getName(), "Settler")) {
-                if (civInfo->canFoundCityAt(here)) {
+                if (civInfo->canFoundCityAt(here) && tile->canFoundCity()) {
                     civInfo->addCity(here);
-                    tileMapIn->removeUnit(unit); // the settler is spent founding
+                    tileMapIn->removeUnit(unit);
+                } else {
+                    TileInfo* bestSpot = nullptr;
+                    double bestScore = -1.0;
+                    for (TileInfo* candidate : tileMapIn->getTilesInDistance(here, 6)) {
+                        if (!candidate || !candidate->canFoundCity() || !candidate->unitIds.empty()) continue;
+                        if (!civInfo->canFoundCityAt(Vector2((float)candidate->x, (float)candidate->y))) continue;
+                        double score = 0.0;
+                        for (TileInfo* ring : tileMapIn->getTilesInDistance(Vector2((float)candidate->x, (float)candidate->y), 2)) {
+                            if (!ring || !ring->isPassable()) continue;
+                            FullStats st = ring->GetTileStats(nullptr);
+                            score += st.food * 1.5 + st.production + st.gold * 0.5;
+                            if (ring->GetTileResource()) score += 2.0;
+                        }
+                        if (score > bestScore) { bestScore = score; bestSpot = candidate; }
+                    }
+                    if (bestSpot)
+                        unit->headTowards(tileMapIn, tile, Vector2((float)bestSpot->x, (float)bestSpot->y));
                 }
                 continue;
             }
@@ -921,59 +1202,68 @@ void Battle::automateMoves(TileMap* tileMapIn, int owner) {
                 unit->doAutomatedAction(tile);
                 continue;
             }
+            if (unit->isGreatPerson()) {
+                if (NameEquals(unit->getName(), "Great Scientist"))
+                    unit->doUnitAction(tile, civInfo, "Discover Technology");
+                else if (NameEquals(unit->getName(), "Great Artist"))
+                    unit->doUnitAction(tile, civInfo, "Start Golden Age");
+                else if (NameEquals(unit->getName(), "Great Merchant"))
+                    unit->doUnitAction(tile, civInfo, "Conduct Trade Mission");
+                continue;
+            }
+            continue;
         }
 
         bool acted = false;
-        for (const auto& entry : reachable) {
-            TileInfo* target = entry.first;
+        std::vector<TileInfo*> attackScan;
+        if (unit->isRanged()) {
+            attackScan = tileMapIn->getTilesInDistance(here, unit->getAttackRange());
+        } else {
+            for (const auto& entry : reachable) attackScan.push_back(entry.first);
+            for (TileInfo* adj : tileMapIn->getTilesInDistance(here, 1)) attackScan.push_back(adj);
+        }
+        for (TileInfo* target : attackScan) {
             if (!target || target == tile) continue;
             if (!canBeSeen(target)) continue;
-            // e1018371b: a city centre counts as an enemy standing there -
-            // upstream's "attackable enemy" is anything on the tile that is not
-            // ours, a unit of another side or a city of another side, and this
-            // commit is the one that let automated units take cities instead of
-            // walking round them. Ours are not ours to fall on.
             if (target->IsCityCenter()) {
                 CityInfo* city = target->GetCity();
                 if (!city || !city->civInfo || city->civInfo->civName == civName) continue;
-                // 541c73a9a: there is no glory in an attack that would be the
-                // death of the one making it.
+                if (!tileMapIn->areAtWar(owner, city->civInfo->ownerId)) continue;
                 if (calculateDamageFromCity(unit, city, target) >= unit->health) continue;
                 if (unit->isRanged()) {
-                    if (!canReach(unit, target)) continue; // too far to shoot at
-                } else if (TileMap::hexDistance(unit->x, unit->y, target->x, target->y) > 1)
-                    continue; // a man on foot has to stand beside the wall first
+                    if (!canReach(unit, target)) continue;
+                } else if (TileMap::hexDistance(unit->x, unit->y, target->x, target->y) > 1) {
+                    continue;
+                }
                 attackCity(unit, city, tileMapIn);
                 acted = true;
                 break;
             }
-            Unit* enemy = unitOfOtherOwnerOn(target, owner);
+            Unit* enemy = unitOfOtherOwnerOn(tileMapIn, target, owner);
             if (!enemy) continue;
 
-            // 541c73a9a: civilians are run over rather than fought.
             if (enemy->isCivilian()) {
-                if (enemy->owner == kPlayerOwner && target->civInfo)
-                    target->civInfo->addNotification("Our " + enemy->getName() +
-                                                     " was destroyed by an enemy " +
-                                                     unit->getName() + "!");
-                tileMapIn->removeUnit(enemy);
-                if (TileMap::hexDistance(unit->x, unit->y, target->x, target->y) > 1)
+                if (TileMap::hexDistance(unit->x, unit->y, target->x, target->y) == 1 && !unit->isRanged()) {
+                    attack(unit, enemy, tileMapIn);
+                    acted = true;
+                    break;
+                }
+                if (TileMap::hexDistance(unit->x, unit->y, target->x, target->y) > 1) {
                     unit->headTowards(tileMapIn, tile, Vector2((float)target->x, (float)target->y));
-                acted = true;
-                break;
+                    acted = true;
+                    break;
+                }
             }
 
-            // 541c73a9a: there is no glory in an attack that would be the death
-            // of the one making it.
-            if (calculateDamage(enemy, unit, tile) >= unit->health) continue;
-            // fe09351db: a man with a bow stands where he is and shoots what he
-            // can reach - closing in is what a man with a spear does.
-            if (!unit->isRanged() && // 2d302ea2d
-                TileMap::hexDistance(unit->x, unit->y, target->x, target->y) > 1)
+            if (!unit->isRanged() && calculateDamage(enemy, unit, tile) >= unit->health) continue;
+            if (!unit->isRanged() &&
+                TileMap::hexDistance(unit->x, unit->y, target->x, target->y) > 1) {
                 unit->headTowards(tileMapIn, tile, Vector2((float)target->x, (float)target->y));
-            else if (unit->isRanged() && !canReach(unit, target))
-                continue; // too far to shoot at from here, and he will not walk
-            if (!UnitRegistry::instance().findById(id)) break;
+                if (!UnitRegistry::instance().findById(id)) { acted = true; break; }
+                if (!canReach(unit, target)) { acted = true; break; }
+            } else if (!canReach(unit, target)) {
+                continue;
+            }
             attack(unit, enemy, tileMapIn);
             acted = true;
             break;
@@ -1021,12 +1311,13 @@ void Battle::automateMoves(TileMap* tileMapIn, int owner) {
         // towards it stops at its walls now that nobody steps into a city that is
         // not theirs, so he arrives beside it and falls on it next turn.
         TileInfo* closest = nullptr;
-        for (TileInfo* nearby : tileMapIn->getTilesInDistance(here, 5)) {
+        for (TileInfo* nearby : tileMapIn->getTilesInDistance(here, 7)) {
             if (!nearby || nearby == tile || !canBeSeen(nearby)) continue;
-            if (unitOfOtherOwnerOn(nearby, owner)) { closest = nearby; break; }
+            if (unitOfOtherOwnerOn(tileMapIn, nearby, owner)) { closest = nearby; break; }
             if (nearby->IsCityCenter()) {
                 CityInfo* city = nearby->GetCity();
-                if (city && city->civInfo && city->civInfo->civName != civName) {
+                if (city && city->civInfo && city->civInfo->civName != civName &&
+                    tileMapIn->areAtWar(owner, city->civInfo->ownerId)) {
                     closest = nearby; break;
                 }
             }
@@ -1048,8 +1339,7 @@ void Battle::automateMoves(TileMap* tileMapIn, int owner) {
         float furthest = 0.0f;
         for (const auto& entry : reachable) {
             TileInfo* candidate = entry.first;
-            if (candidate && candidate != tile && candidate->unitIds.empty() &&
-                candidate->isPassable())
+            if (candidate && candidate != tile && tileMapIn->unitMayEnter(unit, candidate))
                 choices.push_back(candidate);
         }
         for (TileInfo* candidate : choices) {

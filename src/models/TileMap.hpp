@@ -11,6 +11,9 @@
 
 namespace unciv {
 
+class CivilizationInfo;
+class DiplomacyManager;
+
 // TileMap - matches original project's TileMap class
 // 6a2f4a07f: upstream turned the CivilizationInfo.current() static lookups into
 // transient pointers from every tile and unit to its owners, so that several
@@ -53,6 +56,16 @@ public:
     class Unit* placeBarbarianUnit();
     // Units placed by the map are owned by it.
     std::vector<std::unique_ptr<class Unit>> units;
+    // Registered civilizations sharing this map (non-owning; GameInfo owns them).
+    std::vector<CivilizationInfo*> civilizations;
+    DiplomacyManager* diplomacy = nullptr;
+
+    CivilizationInfo* getCivByOwner(int owner) const;
+    CivilizationInfo* getCivByName(const std::string& name) const;
+    bool areAtWar(int ownerA, int ownerB) const;
+    bool canEnterTerritory(int unitOwner, const std::string& tileOwnerCivName) const;
+    // Tiles a specific unit can reach in the current turn with its remaining movement.
+    std::unordered_map<TileInfo*, float> getReachableTilesForUnit(const class Unit* unit) const;
     // 064aee2f0: a unit that has spent itself - a settler that founded a city,
     // a great person who has done their work - leaves the map for good.
     void removeUnit(class Unit* unit);

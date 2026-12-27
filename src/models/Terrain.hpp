@@ -41,6 +41,9 @@ public:
     std::vector<std::string> features;
     std::vector<std::string> resources;
     std::vector<std::string> improvements;
+    std::string removeTech;
+    int removeTime = 0;
+    int removeProduction = 0;
     
     // Serialization
     nlohmann::json toJson() const;

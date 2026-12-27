@@ -5,6 +5,8 @@
 #include <cmath>
 #include <cstdlib>
 #include "models/CityInfo.hpp"
+#include "models/Building.hpp"
+#include "models/Diplomacy.hpp"
 #include "models/TileMap.hpp"
 #include "models/GameBasics.hpp"
 #include "models/Unit.hpp"
@@ -33,6 +35,13 @@ int CivilizationInfo::TurnsToTech(const std::string& TechName) {
 
 nlohmann::json CivilizationInfo::toJson() const {
     nlohmann::json j;
+    j["civName"] = civName;
+    j["ownerId"] = ownerId;
+    j["isPlayer"] = isPlayer;
+    j["leaderName"] = leaderName;
+    j["color"] = color;
+    j["secondaryColor"] = secondaryColor;
+    j["hasEverHadCity"] = hasEverHadCity;
     j["civStats"] = civStats.toJson();
     j["baseHappiness"] = baseHappiness;
     // 06c68302c: the difficulty goes into the save as the name the player
@@ -101,6 +110,13 @@ CivilizationInfo::CivilizationInfo() {
 
 std::unique_ptr<CivilizationInfo> CivilizationInfo::fromJson(const nlohmann::json& j) {
     auto civInfo = std::make_unique<CivilizationInfo>();
+    civInfo->civName = j.value("civName", "Babylon");
+    civInfo->ownerId = j.value("ownerId", kPlayerOwner);
+    civInfo->isPlayer = j.value("isPlayer", true);
+    civInfo->leaderName = j.value("leaderName", "");
+    civInfo->color = j.value("color", "#3b82f6");
+    civInfo->secondaryColor = j.value("secondaryColor", "#dbeafe");
+    civInfo->hasEverHadCity = j.value("hasEverHadCity", false);
     if (j.contains("civStats")) civInfo->civStats = CivStats::fromJson(j["civStats"]);
     civInfo->baseHappiness = j.value("baseHappiness", 15);
     civInfo->difficulty = j.value("difficulty", "Chieftain");
@@ -150,15 +166,17 @@ std::unique_ptr<CivilizationInfo> CivilizationInfo::fromJson(const nlohmann::jso
 void CivilizationInfo::addCity(Vector2 location) {
     auto city = std::make_unique<CityInfo>(this, location);
     // 7a4b0232a: the first city is the capital, which is the one with a Palace.
-    if (Cities.empty()) city->cityBuildings.BuiltBuildings.push_back("Palace");
+    if (Cities.empty()) {
+        city->cityBuildings.BuiltBuildings.push_back("Palace");
+        if (!hasEverHadCity) city->isOriginalCapital = true;
+    }
+    hasEverHadCity = true;
     // 439efd7a4: a city founded while Legalism is in force gets its culture
     // building too, as long as it is one of the first four.
     if (hasPolicy("Legalism") && (int)Cities.size() < 4) city->cityBuildings.AddCultureBuilding();
     Cities.push_back(std::move(city));
-    // 39ea64b87: a city only decides what to build once it belongs to somebody -
-    // while it is still being founded the capital has no palace yet, so it would
-    // happily put one into its own building queue.
     Cities.back()->cityBuildings.ChooseNextBuilding();
+    Cities.back()->updateCityStats();
 }
 
 bool CivilizationInfo::HasBuildingUnique(const std::string& unique) const {
@@ -201,6 +219,18 @@ std::unordered_map<const TileResource*, int> CivilizationInfo::GetCivResources()
         if (!city) continue;
         for (const auto& [resource, amount] : city->GetCityResources())
             civResources[resource] += amount;
+    }
+    // Apply active diplomatic trade deals (imported +1, exported -1).
+    if (tileMap && tileMap->diplomacy) {
+        const auto& allRes = GameBasics::instance().resources;
+        for (const auto& [resType, count] : tileMap->diplomacy->getImportedResources(civName)) {
+            auto it = allRes.find(resType);
+            if (it != allRes.end() && it->second) civResources[it->second.get()] += count;
+        }
+        for (const auto& [resType, count] : tileMap->diplomacy->getExportedResources(civName)) {
+            auto it = allRes.find(resType);
+            if (it != allRes.end() && it->second) civResources[it->second.get()] -= count;
+        }
     }
     return civResources;
 }
@@ -319,25 +349,73 @@ int CivilizationInfo::GetCultureNeededForNextPolicy() const {
 bool CivilizationInfo::IsDefeated() const {
     if (!Cities.empty()) return false;
     if (!tileMap) return true;
-    // 3eaf1afef: a settler still abroad keeps the civilization alive, so long as
-    // it is ours - units are found on the tiles we hold, as there is nothing
-    // else here that says whose a unit is.
     for (const auto& unit : tileMap->units) {
-        if (!unit || unit->type != "Settler") continue;
-        TileInfo* tile = tileMap->getTile(unit->x, unit->y);
-        if (tile && tile->civInfo == this) return false;
+        if (!unit || unit->owner != ownerId) continue;
+        if (unit->type == "Settler") return false;
     }
     return true;
 }
 
 bool CivilizationInfo::HasWonCulturalVictory() const {
-    // Upstream counts the branch finishers, which are the policies named
-    // "<branch> Complete" - see GetNumberOfPolicies.
     int branchesFinished = 0;
     for (const std::string& policy : policies)
         if (policy.size() > 8 && policy.compare(policy.size() - 8, 8, "Complete") == 0)
             branchesFinished++;
     return branchesFinished > 3;
+}
+
+bool CivilizationInfo::HasWonScienceVictory() const {
+    return scienceVictory.unconstructedParts().empty();
+}
+
+bool CivilizationInfo::HasWonDominationVictory() const {
+    if (!tileMap || tileMap->civilizations.size() < 2) return false;
+    if (IsDefeated()) return false;
+    int rivalsAlive = 0;
+    for (const CivilizationInfo* other : tileMap->civilizations) {
+        if (!other || other == this) continue;
+        if (!other->IsDefeated()) {
+            // Check whether this rival still holds its original capital.
+            for (const auto& city : other->Cities) {
+                if (city && city->isOriginalCapital) {
+                    rivalsAlive++;
+                    break;
+                }
+            }
+            if (!other->hasEverHadCity) rivalsAlive++;
+        }
+    }
+    return rivalsAlive == 0;
+}
+
+int CivilizationInfo::getScore() const {
+    int score = 0;
+    score += static_cast<int>(Cities.size()) * 8;
+    for (const auto& city : Cities) {
+        if (!city) continue;
+        score += city->population * 4;
+        for (const Building* b : city->cityBuildings.GetBuiltBuildings()) {
+            if (b && b->isWonder() && !b->isNationalWonder) score += 25;
+        }
+    }
+    if (tileMap) {
+        for (const auto& tile : tileMap->tiles) {
+            if (tile && tile->owner == civName) score += 1;
+        }
+    }
+    score += static_cast<int>(Tech.TechsResearched.size()) * 4;
+    score += GetNumberOfPolicies() * 4;
+    return score;
+}
+
+int CivilizationInfo::getMilitaryStrength() const {
+    int total = 0;
+    for (const Unit* unit : UnitRegistry::instance().allUnits()) {
+        if (!unit || unit->owner != ownerId || unit->isCivilian()) continue;
+        int eff = std::max(unit->strength, unit->rangedStrength);
+        total += std::max(1, (eff * unit->health) / 100);
+    }
+    return total;
 }
 
 // 51148ac34: the policy that completes a branch is not one a civilization may
@@ -352,10 +430,9 @@ bool CivilizationInfo::CanAdoptPolicy() const {
 
 void GreatPersonManager::addGreatPerson(const std::string& unitName) {
     if (!civInfo || !civInfo->tileMap || civInfo->Cities.empty()) return;
-    // d81cb8cda: a great person appears next to the capital, and the
-    // notification points there so the player can find it.
-    CityInfo* capital = civInfo->Cities[0].get();
-    civInfo->tileMap->placeUnitNearTile(capital->cityLocation, unitName);
+    CityInfo* capital = civInfo->GetCapital();
+    if (!capital) capital = civInfo->Cities[0].get();
+    civInfo->tileMap->placeUnitNearTile(capital->cityLocation, unitName, civInfo->ownerId);
     civInfo->addNotification("A " + unitName + " has been born!", capital->cityLocation);
 }
 
@@ -415,9 +492,9 @@ bool CivilizationInfo::AdoptPolicy(const std::string& policyName) {
     }
 
     if (policyName == "Collective Rule" && tileMap && GetCapital())
-        tileMap->placeUnitNearTile(GetCapital()->cityLocation, "Settler");
+        tileMap->placeUnitNearTile(GetCapital()->cityLocation, "Settler", ownerId);
     if (policyName == "Citizenship" && tileMap && GetCapital())
-        tileMap->placeUnitNearTile(GetCapital()->cityLocation, "Worker");
+        tileMap->placeUnitNearTile(GetCapital()->cityLocation, "Worker", ownerId);
     if (policyName == "Representation" || policyName == "Reformation") EnterGoldenAge();
     if (policyName == "Scientific Revolution") Tech.FreeTechs += 2;
     if (policyName == "Free Religion") FreePolicies++;
@@ -503,18 +580,18 @@ void CivilizationInfo::EndTurn() {
     const bool couldAdoptPolicyBefore = CanAdoptPolicy();
     civStats += statsForTurn;
 
-    if (!couldAdoptPolicyBefore && CanAdoptPolicy()) policiesCanBeAdopted = true;
+    if (!couldAdoptPolicyBefore && CanAdoptPolicy()) {
+        policiesCanBeAdopted = true;
+        if (isPlayer) addNotification("You can adopt a new social policy!");
+    }
 
     // 3bb849726: happiness goes to the golden age manager, which either counts
     // the turn of an age that is already running or puts the surplus aside.
     goldenAges.nextTurn(GetHappinessForNextTurn());
 
-    // 9d7399dd4: nobody should sit idle because there is nothing queued, so a
-    // civilization with an empty research queue takes up the cheapest thing it
-    // is still allowed to learn. Upstream does this for the enemy
-    // civilizations, who have no player to choose for them; here it is every
-    // civilization, since a game in the port has only the one.
-    if (Tech.TechsToResearch.empty()) {
+    // 9d7399dd4: AI civilizations automatically pick research and social policies;
+    // human players choose their own policies and research in the UI.
+    if (!isPlayer && Tech.TechsToResearch.empty()) {
         Technology* cheapest = nullptr;
         for (const auto& entry : GameBasics::instance().technologies) {
             Technology* tech = entry.second.get();
@@ -525,66 +602,91 @@ void CivilizationInfo::EndTurn() {
         if (cheapest) Tech.TechsToResearch.push_back(cheapest->type);
     }
 
-    // c932fffc3: whoever can pay for a policy takes one without being asked.
-    // Upstream gives this to the enemy civilizations, who have nobody to choose
-    // for them; here it is every civilization, there being no policy picker to
-    // ask from (see the note at CanAdoptPolicy). One of the policies that are
-    // open is taken at random, which is what upstream's Automation does.
-    while (CanAdoptPolicy()) {
-        std::vector<std::string> adoptable;
-        for (const auto& entry : GameBasics::instance().Policies) {
-            const Policy& policy = entry.second;
-            // f2c790aec: a branch finisher arrives by itself once the branch is
-            // full, and the branch itself is not one of the policies inside it.
-            if (policy.isCompletionPolicy() || policy.branch.empty()) continue;
-            if (hasPolicy(policy.name)) continue;
-            bool missingRequirement = false;
-            for (const std::string& required : policy.requiredPolicies)
-                if (!hasPolicy(required)) missingRequirement = true;
-            if (missingRequirement) continue;
-            adoptable.push_back(policy.name);
+    if (!isPlayer) {
+        while (CanAdoptPolicy()) {
+            std::vector<std::string> adoptable;
+            for (const auto& entry : GameBasics::instance().Policies) {
+                const Policy& policy = entry.second;
+                if (policy.isCompletionPolicy() || policy.branch.empty()) continue;
+                if (hasPolicy(policy.name)) continue;
+                bool missingRequirement = false;
+                for (const std::string& required : policy.requiredPolicies)
+                    if (!hasPolicy(required)) missingRequirement = true;
+                if (missingRequirement) continue;
+                adoptable.push_back(policy.name);
+            }
+            if (adoptable.empty()) break;
+            if (!AdoptPolicy(adoptable[std::rand() % (int)adoptable.size()])) break;
         }
-        if (adoptable.empty()) break;
-        if (!AdoptPolicy(adoptable[std::rand() % (int)adoptable.size()])) break;
     }
 
     if (!Cities.empty())
         Tech.NextTurn(std::lround(statsForTurn.science));
 
-    // 2f9d6af69 folded TileInfo.NextTurn - improvements in progress - into the
-    // civilization's turn. a3730a348: the turn ends with every unit finishing
-    // what it was busy with, and mending if it never stirred; only the start of
-    // the next turn (StartTurn below) hands the movement back out.
+    // Only finish post-turn work and heal units belonging to this civilization.
     if (tileMap) {
         for (auto& tile : tileMap->tiles) {
+            if (!tile) continue;
             for (int unitId : tile->unitIds) {
                 Unit* unit = UnitRegistry::instance().findById(unitId);
-                if (!unit) continue;
+                if (!unit || unit->owner != ownerId) continue;
                 unit->doPostTurnAction(tile.get());
-                if (unit->movesLeft >= (float)unit->maxMoves)
-                    unit->heal(tile.get(), unit->owner == kBarbarianOwner ? std::string() : civName);
+                const bool didNotMove = unit->movesLeft >= static_cast<float>(unit->maxMoves);
+                if (unit->fortified && didNotMove) {
+                    unit->turnsFortified = std::min(2, unit->turnsFortified + 1);
+                }
+                const bool canHeal = didNotMove ||
+                    unit->hasUnique("Unit will heal every turn, even if it performs an action");
+                if (canHeal && unit->health < unit->maxHealth) {
+                    unit->heal(tile.get(), civName);
+                    // Medic bonus (+5 HP if this unit or an adjacent friendly unit has Medic).
+                    bool hasMedicNearby = unit->hasUnique("Medic");
+                    if (!hasMedicNearby) {
+                        for (const auto& nb : tile->getNeighbors()) {
+                            TileInfo* nearTile = tileMap->getTile(nb.first, nb.second);
+                            if (!nearTile) continue;
+                            for (int nearId : nearTile->unitIds) {
+                                Unit* nearUnit = UnitRegistry::instance().findById(nearId);
+                                if (nearUnit && nearUnit->owner == ownerId &&
+                                    nearUnit->hasUnique("Medic")) {
+                                    hasMedicNearby = true;
+                                    break;
+                                }
+                            }
+                            if (hasMedicNearby) break;
+                        }
+                    }
+                    if (hasMedicNearby)
+                        unit->health = std::min(unit->maxHealth, unit->health + 5);
+                }
+                if (unit->action == "fortify_heal" && unit->health >= unit->maxHealth) {
+                    unit->action.clear();
+                    unit->fortified = false;
+                    unit->turnsFortified = 0;
+                }
             }
-            tile->NextTurn();
+            if (tile->owner == civName || (isPlayer && tile->owner.empty()))
+                tile->NextTurn();
         }
     }
 }
 
 void CivilizationInfo::StartTurn() {
     if (!tileMap) return;
-    for (auto& tile : tileMap->tiles) {
-        if (tile->unitIds.empty()) continue;
-        // Reset movement for the units standing on this tile. Units live in the
-        // game-side registry keyed by the ids TileInfo keeps.
-        for (int unitId : tile->unitIds) {
-            Unit* unit = UnitRegistry::instance().findById(unitId);
-            if (unit) unit->movesLeft = unit->maxMoves;
-        }
+    // Reset movement and attacks only for units belonging to this civilization.
+    const std::vector<Unit*> allUnitsCopy = UnitRegistry::instance().allUnits();
+    for (Unit* unit : allUnitsCopy) {
+        if (!unit || unit->owner != ownerId) continue;
+        unit->updateUniques();
+        unit->maxMoves = unit->GetMaxMovement();
+        unit->movesLeft = static_cast<float>(unit->maxMoves);
+        unit->attacksLeft = unit->getMaxAttacks();
     }
-    // befb0561b: units with an order - walking somewhere, or automating
-    // themselves - carry it out now that their movement is back. Upstream drives
-    // this from a click on the unit, the port folds it into the turn.
-    for (Unit* unit : UnitRegistry::instance().allUnits()) {
-        if (!unit || unit->action.empty()) continue;
+    // Units with queued orders carry them out now that movement is restored.
+    for (Unit* unit : allUnitsCopy) {
+        if (!unit || unit->owner != ownerId || unit->action.empty()) continue;
+        // Re-verify unit is still alive in registry.
+        if (!UnitRegistry::instance().findById(unit->id)) continue;
         TileInfo* tile = tileMap->getTile(unit->x, unit->y);
         if (tile && tile->x == unit->x && tile->y == unit->y) unit->doPreTurnAction(tile);
     }
@@ -592,36 +694,23 @@ void CivilizationInfo::StartTurn() {
 
 void CivilizationInfo::NextTurn() {
     notifications.clear();
-    // a3730a348: the whole turn in the right order - first every city and every
-    // unit has its end of turn, and only when all of that is over does the next
-    // turn begin and hand everybody their movement back. Upstream used to mix
-    // the two, so that a unit could walk and be fallen on again before anyone
-    // had seen who was coming.
     EndTurn();
     StartTurn();
 
-    // 461bea0cb: turning a unit used to hang off the tile it stood on, so a unit
-    // on its way somewhere got its turn once from here and once again from the
-    // tile it walked onto - which is how it could cover two tiles' worth of
-    // ground before the player saw it again. Upstream moved it onto MapUnit so
-    // that every unit turns exactly once whoever owns the tile underneath; the
-    // port never let TileInfo turn a unit, it only resets what each unit in play
-    // has left, and the barbarians below are not given their movement twice.
-    // 889072c72: once we are done, everyone else takes his turn - barbarians
-    // walk towards whatever they can find and fall on it, which is all worked
-    // out in Battle.
-    // 541c73a9a: and every ten turns another barbarian warrior appears, out
-    // where nobody can see him coming.
-    if (tileMap) {
+    if (tileMap && tileMap->civilizations.size() <= 1) {
+        // Legacy single-civ path: reset barbarian moves and automate them here.
+        for (Unit* unit : UnitRegistry::instance().allUnits()) {
+            if (unit && unit->owner == kBarbarianOwner) {
+                unit->movesLeft = static_cast<float>(unit->maxMoves);
+                unit->attacksLeft = unit->getMaxAttacks();
+            }
+        }
         Battle::automateMoves(tileMap, kBarbarianOwner);
         if (turns % 10 == 0) tileMap->placeBarbarianUnit();
     }
 
-    // d81cb8cda: great people are born after everyone has had their turn.
     GreatPersonPointsForTurn();
 
-    // f7e7506b7: every city is asked for its stats only once the turn is over -
-    // a wonder built this turn has to show up in all of them.
     for (auto& city : Cities) {
         if (city) city->updateCityStats();
     }
@@ -654,14 +743,14 @@ CivStats CivilizationInfo::GetStatsForNextTurn() const {
     // stats only carry what the cities produced.
     statsForTurn.happiness = 0;
 
-    // f7e7506b7: roads and railroads cost gold to keep up, and Trade Unions
-    // makes keeping them up a third cheaper.
+    // Only count roads inside our own territory so multiple civs do not pay
+    // for each other's roads.
     float transportationUpkeep = 0;
     if (tileMap) {
         for (auto& tile : tileMap->tiles) {
-            // 39ea64b87: a city counts as a railroad stop, not as something the
-            // civilization pays maintenance for.
-            if (tile->IsCityCenter()) continue;
+            if (!tile || tile->IsCityCenter()) continue;
+            if (!tile->owner.empty() && tile->owner != civName) continue;
+            if (tile->owner.empty() && !isPlayer) continue;
             if (tile->roadStatus == RoadStatus::Road) transportationUpkeep += 1;
             else if (tile->roadStatus == RoadStatus::Railroad) transportationUpkeep += 2;
         }
@@ -703,18 +792,18 @@ int CivilizationInfo::getUnitUpkeep() const {
     }
     int unitsInTheField = 0;
     for (const Unit* unit : UnitRegistry::instance().allUnits()) {
-        if (!unit || unit->owner != kPlayerOwner) continue;
+        if (!unit || unit->owner != ownerId) continue;
         if (garrisoned.count(unit->id)) continue;
         unitsInTheField++;
     }
     const int paidUnits = std::max(0, unitsInTheField - freeUnits);
     const float gameProgress = static_cast<float>(turns) / 400.0f;
     const float cost = 0.5f * static_cast<float>(paidUnits) * (1.0f + gameProgress);
-    // Upstream raises this to 1+gameProgress/3 - "Why 3? No reason."
-    const float finalCost = std::pow(cost, 1.0f + gameProgress / 3.0f);
-    // 06c68302c: another fellow pays a share of this named in the difficulty -
-    // a Settler's rivals keep their armies dearly, a Deity's cheaply. There is
-    // nobody but the player to pay it here.
+    float finalCost = std::pow(cost, 1.0f + gameProgress / 3.0f);
+    if (!isPlayer) {
+        if (const auto* diff = GetDifficulty())
+            finalCost *= diff->aiUnitMaintainanceModifier;
+    }
     return static_cast<int>(finalCost);
 }
 
@@ -747,7 +836,7 @@ int CivilizationInfo::GetHappinessForNextTurn() const {
     // has access to, counted over the resources its cities work.
     int luxuryResources = 0;
     for (const auto& [resource, amount] : GetCivResources()) {
-        if (resource && resource->resourceClass == "Luxury") luxuryResources++;
+        if (resource && amount > 0 && resource->resourceClass == "Luxury") luxuryResources++;
     }
     // f7e7506b7: Protectionism makes every luxury worth one more happiness.
     int happinessPerUniqueLuxury = 5;

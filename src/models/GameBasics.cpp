@@ -47,6 +47,9 @@ bool GameBasics::loadFromDirectory(const std::string& path) {
         feature->impassable = !data.passable;
         feature->unbuildable = name == "FEATURE_FOREST" || name == "FEATURE_JUNGLE" ||
                                name == "FEATURE_MARSH";
+        feature->removeTech = data.removeTech;
+        feature->removeTime = data.removeTime;
+        feature->removeProduction = data.removeProduction;
         terrains[name] = std::move(feature);
     }
 
@@ -225,9 +228,12 @@ bool GameBasics::loadFromDirectory(const std::string& path) {
         unit->maxMoves = unit->GetMaxMovement();
         unit->movesLeft = (float)unit->maxMoves;
         unit->requiredResource = data.requiredResource;
+        unit->requiredTech = data.requiredTech;
+        unit->sight = data.sight > 0 ? data.sight : 2;
         // 1b2fa7317: and what retires the unit, and what takes its place.
         unit->obsoleteTech = data.obsoleteTech;
         unit->upgradesTo = data.upgradesTo;
+        unit->updateUniques();
         units[name] = std::move(unit);
     }
 
@@ -251,14 +257,61 @@ bool GameBasics::loadFromDirectory(const std::string& path) {
     // reads whichever file the database hands it and shows no pictures.
     tutorials = db.tutorials;
 
+    // Load unit promotions (833760ab3).
+    promotions.clear();
+    for (const auto& [name, data] : db.promotions) {
+        Promotion promo;
+        promo.name = data.name;
+        promo.effect = data.effect;
+        promo.prerequisites = data.prerequisites;
+        promo.unitTypes = data.unitTypes;
+        promo.uniques = data.uniques;
+        promotions[name] = std::move(promo);
+    }
+
     // c6ebb733a: which civilization has which leaders, and which names it gives
     // its cities.
-    // 056a42837: every civilization was given a second colour besides the first,
-    // and units, cities and the little map were drawn in both. The port knows a
-    // civilization by its name alone and draws nothing, so the colours wait.
+    // 056a42837: every civilization gets a primary and secondary colour for
+    // borders, city banners, and unit badges.
     civilizations = db.civilizations;
     leaders = db.leaders;
     civilizationCities = db.civilizationCities;
+    civilizationLeaders.clear();
+    for (const auto& [type, leader] : db.civilizations) {
+        if (type == "CIVILIZATION_BARBARIAN") continue;
+        std::string display = type;
+        const std::string prefix = "CIVILIZATION_";
+        if (display.rfind(prefix, 0) == 0) display = display.substr(prefix.size());
+        bool cap = true;
+        for (char& ch : display) {
+            if (ch == '_') { ch = ' '; cap = true; }
+            else if (cap) { ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch))); cap = false; }
+            else { ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch))); }
+        }
+        civilizationLeaders[display] = leader;
+    }
+    civilizationColors = {
+        {"Babylon",  {"#3b82f6", "#dbeafe"}},
+        {"Rome",     {"#8b5cf6", "#fde047"}},
+        {"Greece",   {"#06b6d4", "#ecfeff"}},
+        {"Egypt",    {"#eab308", "#7c2d12"}},
+        {"England",  {"#dc2626", "#fef2f2"}},
+        {"France",   {"#2563eb", "#fef08a"}},
+        {"Germany",  {"#64748b", "#f1f5f9"}},
+        {"Russia",   {"#ea580c", "#1c1917"}},
+        {"China",    {"#10b981", "#ecfdf5"}},
+        {"Japan",    {"#f43f5e", "#ffffff"}},
+        {"India",    {"#22c55e", "#fef08a"}},
+        {"America",  {"#1d4ed8", "#f8fafc"}},
+        {"Arabia",   {"#16a34a", "#fde047"}},
+        {"Persia",   {"#d97706", "#fef3c7"}},
+        {"Carthage", {"#7c3aed", "#f5f3ff"}},
+        {"Aztec",    {"#b91c1c", "#bbf7d0"}},
+        {"Songhai",  {"#c2410c", "#fef3c7"}},
+        {"Ottoman",  {"#0d9488", "#f0fdfa"}},
+        {"Brazil",   {"#15803d", "#fde047"}},
+        {"Korea",    {"#0284c7", "#e0f2fe"}},
+    };
 
     return true;
 }

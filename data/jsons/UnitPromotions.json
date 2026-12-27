@@ -1,0 +1,170 @@
+[
+  {
+    "name": "Heal Instantly",
+    "effect": "Heals this unit for 50 HP immediately",
+    "prerequisites": [],
+    "unitTypes": ["Melee", "Ranged", "Mounted", "Siege"],
+    "uniques": ["Heal Instantly"]
+  },
+  {
+    "name": "Shock I",
+    "effect": "+15% combat strength in open terrain",
+    "prerequisites": [],
+    "unitTypes": ["Melee", "Mounted"],
+    "uniques": ["+15% Strength in Open terrain"]
+  },
+  {
+    "name": "Shock II",
+    "effect": "+15% combat strength in open terrain",
+    "prerequisites": ["Shock I"],
+    "unitTypes": ["Melee", "Mounted"],
+    "uniques": ["+15% Strength in Open terrain"]
+  },
+  {
+    "name": "Shock III",
+    "effect": "+15% combat strength in open terrain",
+    "prerequisites": ["Shock II"],
+    "unitTypes": ["Melee", "Mounted"],
+    "uniques": ["+15% Strength in Open terrain"]
+  },
+  {
+    "name": "Drill I",
+    "effect": "+15% combat strength in rough terrain",
+    "prerequisites": [],
+    "unitTypes": ["Melee", "Mounted"],
+    "uniques": ["+15% Strength in Rough terrain"]
+  },
+  {
+    "name": "Drill II",
+    "effect": "+15% combat strength in rough terrain",
+    "prerequisites": ["Drill I"],
+    "unitTypes": ["Melee", "Mounted"],
+    "uniques": ["+15% Strength in Rough terrain"]
+  },
+  {
+    "name": "Drill III",
+    "effect": "+15% combat strength in rough terrain",
+    "prerequisites": ["Drill II"],
+    "unitTypes": ["Melee", "Mounted"],
+    "uniques": ["+15% Strength in Rough terrain"]
+  },
+  {
+    "name": "Accuracy I",
+    "effect": "+15% ranged combat strength against units in open terrain",
+    "prerequisites": [],
+    "unitTypes": ["Ranged", "Siege"],
+    "uniques": ["+15% Strength in Open terrain"]
+  },
+  {
+    "name": "Accuracy II",
+    "effect": "+15% ranged combat strength against units in open terrain",
+    "prerequisites": ["Accuracy I"],
+    "unitTypes": ["Ranged", "Siege"],
+    "uniques": ["+15% Strength in Open terrain"]
+  },
+  {
+    "name": "Accuracy III",
+    "effect": "+15% ranged combat strength against units in open terrain",
+    "prerequisites": ["Accuracy II"],
+    "unitTypes": ["Ranged", "Siege"],
+    "uniques": ["+15% Strength in Open terrain"]
+  },
+  {
+    "name": "Barrage I",
+    "effect": "+15% ranged combat strength against units in rough terrain",
+    "prerequisites": [],
+    "unitTypes": ["Ranged", "Siege"],
+    "uniques": ["+15% Strength in Rough terrain"]
+  },
+  {
+    "name": "Barrage II",
+    "effect": "+15% ranged combat strength against units in rough terrain",
+    "prerequisites": ["Barrage I"],
+    "unitTypes": ["Ranged", "Siege"],
+    "uniques": ["+15% Strength in Rough terrain"]
+  },
+  {
+    "name": "Barrage III",
+    "effect": "+15% ranged combat strength against units in rough terrain",
+    "prerequisites": ["Barrage II"],
+    "unitTypes": ["Ranged", "Siege"],
+    "uniques": ["+15% Strength in Rough terrain"]
+  },
+  {
+    "name": "Cover I",
+    "effect": "+33% defense against all ranged attacks",
+    "prerequisites": ["Shock I", "Drill I", "Accuracy I", "Barrage I"],
+    "unitTypes": ["Melee", "Ranged", "Mounted", "Siege"],
+    "uniques": ["+33% Defense vs Ranged"]
+  },
+  {
+    "name": "Cover II",
+    "effect": "+33% defense against all ranged attacks",
+    "prerequisites": ["Cover I"],
+    "unitTypes": ["Melee", "Ranged", "Mounted", "Siege"],
+    "uniques": ["+33% Defense vs Ranged"]
+  },
+  {
+    "name": "Siege",
+    "effect": "+50% combat strength against cities",
+    "prerequisites": ["Shock II", "Drill II"],
+    "unitTypes": ["Melee"],
+    "uniques": ["Bonus vs City 50%"]
+  },
+  {
+    "name": "Volley",
+    "effect": "+50% combat strength against fortified units and cities",
+    "prerequisites": ["Accuracy I", "Barrage I"],
+    "unitTypes": ["Ranged", "Siege"],
+    "uniques": ["Bonus vs City 50%"]
+  },
+  {
+    "name": "Formation I",
+    "effect": "+33% combat strength against mounted units",
+    "prerequisites": ["Shock II", "Drill II"],
+    "unitTypes": ["Melee", "Mounted"],
+    "uniques": ["Bonus vs Mounted 33%"]
+  },
+  {
+    "name": "Medic",
+    "effect": "This unit and adjacent friendly units heal +5 HP extra per turn",
+    "prerequisites": ["Shock I", "Drill I"],
+    "unitTypes": ["Melee", "Mounted"],
+    "uniques": ["Medic"]
+  },
+  {
+    "name": "March",
+    "effect": "Unit heals every turn, even if it performed an action",
+    "prerequisites": ["Shock III", "Drill III", "Accuracy III", "Barrage III"],
+    "unitTypes": ["Melee", "Ranged", "Mounted", "Siege"],
+    "uniques": ["Unit will heal every turn, even if it performs an action"]
+  },
+  {
+    "name": "Mobility",
+    "effect": "+1 Movement",
+    "prerequisites": ["Shock II", "Drill II"],
+    "unitTypes": ["Mounted", "Melee"],
+    "uniques": ["+1 Movement"]
+  },
+  {
+    "name": "Blitz",
+    "effect": "1 additional attack per turn",
+    "prerequisites": ["Shock III", "Drill III"],
+    "unitTypes": ["Melee", "Mounted"],
+    "uniques": ["1 additional attack per turn"]
+  },
+  {
+    "name": "Logistics",
+    "effect": "1 additional attack per turn",
+    "prerequisites": ["Accuracy III", "Barrage III"],
+    "unitTypes": ["Ranged", "Siege"],
+    "uniques": ["1 additional attack per turn"]
+  },
+  {
+    "name": "Range",
+    "effect": "+1 Attack Range",
+    "prerequisites": ["Accuracy III", "Barrage III"],
+    "unitTypes": ["Ranged", "Siege"],
+    "uniques": ["+1 Range"]
+  }
+]

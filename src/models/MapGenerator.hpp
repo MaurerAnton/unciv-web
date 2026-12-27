@@ -39,9 +39,13 @@ public:
     inline static constexpr int kDefaultWidth = 40;
     inline static constexpr int kDefaultHeight = 26;
 
-    explicit RandomMapGenerator(TileMap& map) : map(map) {
-        std::random_device device;
-        rng.seed(device());
+    explicit RandomMapGenerator(TileMap& map, unsigned int seed = 0) : map(map) {
+        if (seed > 0) {
+            rng.seed(seed);
+        } else {
+            std::random_device device;
+            rng.seed(device());
+        }
     }
 
     void generate() {
@@ -55,31 +59,84 @@ public:
         expandAreas();
     }
 
-    // 9c8e173f4 is upstream's GameStarter; before it (and still, in May 2018)
-    // everybody began on whatever free ground could be found, kept apart by six
-    // tiles and three tiles away from the edge of the world, so that nobody
-    // starts on top of anybody else or half off the map.
+    // 9c8e173f4 is upstream's GameStarter; everybody begins on passable ground
+    // kept apart from rivals and away from the map edge, and on the same
+    // connected landmass so land armies can always reach one another.
     std::vector<TileInfo*> chooseStartingLocations(int count) {
         std::vector<TileInfo*> chosen;
         std::vector<TileInfo*> pool;
+        // Pick the largest connected passable landmass so no civilization spawns
+        // boxed behind a mountain ring.
+        std::vector<int> component(map.width * map.height, -1);
+        int bestComp = -1;
+        int bestSize = 0;
+        int nextComp = 0;
         for (const auto& owned : map.tiles) {
-            TileInfo* tile = owned.get();
-            if (tile && isStartingGround(tile) &&
-                farFromEdge(tile, kEdgeMargin) && farFromChosen(tile, chosen, kStartSeparation))
-                pool.push_back(tile);
+            TileInfo* start = owned.get();
+            if (!start || !isStartingGround(start)) continue;
+            const int startIdx = indexOf(start);
+            if (component[startIdx] != -1) continue;
+            int compId = nextComp++;
+            std::vector<TileInfo*> stack{start};
+            component[startIdx] = compId;
+            int size = 0;
+            while (!stack.empty()) {
+                TileInfo* cur = stack.back();
+                stack.pop_back();
+                ++size;
+                for (const auto& near : map.getNeighbors(cur->x, cur->y)) {
+                    TileInfo* nb = map.getTile(near.first, near.second);
+                    if (!nb || !isStartingGround(nb)) continue;
+                    const int nbIdx = indexOf(nb);
+                    if (component[nbIdx] != -1) continue;
+                    component[nbIdx] = compId;
+                    stack.push_back(nb);
+                }
+            }
+            if (size > bestSize) {
+                bestSize = size;
+                bestComp = compId;
+            }
         }
-        while ((int)chosen.size() < count && !pool.empty()) {
+
+        auto collectPool = [&](int separation, int margin) {
+            std::vector<TileInfo*> result;
+            for (const auto& owned : map.tiles) {
+                TileInfo* tile = owned.get();
+                if (!tile || !isStartingGround(tile)) continue;
+                if (bestComp != -1 && component[indexOf(tile)] != bestComp) continue;
+                if (farFromEdge(tile, margin) && farFromChosen(tile, chosen, separation))
+                    result.push_back(tile);
+            }
+            return result;
+        };
+
+        int separation = kStartSeparation;
+        if (count > 1) {
+            // Spread civilizations evenly across the map.
+            const int targetSep = std::max(kStartSeparation,
+                std::min(map.width, map.height) / std::max(2, (count + 1) / 2) - 1);
+            separation = std::min(targetSep, 10);
+        }
+        pool = collectPool(separation, kEdgeMargin);
+        while ((int)chosen.size() < count) {
+            if (pool.empty()) {
+                if (separation > 4) {
+                    --separation;
+                    pool = collectPool(separation, std::max(1, kEdgeMargin - 1));
+                    continue;
+                }
+                break;
+            }
             const int pick = nextInt((int)pool.size());
             TileInfo* start = pool[pick];
             chosen.push_back(start);
-            // everybody after this one has to keep clear of it, and anybody too
-            // close to it is no longer offered.
             std::vector<TileInfo*> kept;
             for (TileInfo* tile : pool)
                 if (tile != start && map.hexDistance(tile->x, tile->y, start->x, start->y) >
-                                        kStartSeparation)
+                                        separation)
                     kept.push_back(tile);
-            pool = kept;
+            pool = std::move(kept);
         }
         return chosen;
     }
@@ -92,9 +149,9 @@ private:
         std::vector<TileInfo*> tiles;
     };
 
-    static const int kMinimumAreaSize = 3;
-    static const int kEdgeMargin = 3;
-    static const int kStartSeparation = 6;
+    static constexpr int kMinimumAreaSize = 3;
+    static constexpr int kEdgeMargin = 3;
+    static constexpr int kStartSeparation = 6;
 
     TileMap& map;
     std::mt19937 rng;

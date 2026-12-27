@@ -103,6 +103,8 @@ void CityBuildings::PurchaseBuilding(const std::string& buildingName) {
     // buying soldiers for rather than raising them.
     if (GetGameUnit(buildingName) && city->civInfo->hasPolicy("Militarism"))
         goldCost = (int)(goldCost * 2.0f / 3.0f);
+    // Check affordability before spending gold.
+    if (city->civInfo->civStats.gold < goldCost) return;
     city->civInfo->civStats.gold -= goldCost;
     if (GetGameBuilding(buildingName)) BuiltBuildings.push_back(buildingName);
     else construction->postBuildEvent(this);
@@ -179,10 +181,13 @@ void CityBuildings::NextTurn(FullStats& cityStats) {
     }
 
     // 98dbe3b84: adding production to the current construction is its own step.
-    // 06c68302c: what another fellow builds goes up faster or slower by a number
-    // named in the difficulty; the player's own cities pay no such modifier, and
-    // a game in the port has none but the player's.
-    AddConstruction((int)std::lround(cityStats.production));
+    // 06c68302c: AI civilizations build faster/slower based on difficulty.
+    float prodToAdd = cityStats.production;
+    if (CityInfo* city = GetCity(); city && city->civInfo && !city->civInfo->isPlayer) {
+        if (const auto* diff = city->civInfo->GetDifficulty())
+            prodToAdd *= diff->aiConstructionModifier;
+    }
+    AddConstruction(std::max(1, (int)std::lround(prodToAdd)));
 
     if (WorkDone(CurrentBuilding) < construction->getProductionCost()) return;
 

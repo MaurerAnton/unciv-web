@@ -1,5 +1,6 @@
 #pragma once
 
+#include <map>
 #include <string>
 #include <vector>
 #include <memory>
@@ -57,6 +58,10 @@ struct BattlePreview {
     int defenderHealth = 100;
     int defenderHealthAfter = 100;
     int damageToDefender = 0;
+    float attackerStrength = 0.0f;
+    float defenderStrength = 0.0f;
+    std::map<std::string, float> attackerModifiers;
+    std::map<std::string, float> defenderModifiers;
 };
 
 // 541c73a9a: upstream adds a second civilization - the Barbarians - whose units
@@ -109,6 +114,14 @@ public:
     bool canMove = true;
     bool fortified = false;
     bool embarked = false;
+    // Remaining attacks this turn (1 normally, 2 with Blitz / Logistics).
+    int attacksLeft = 1;
+    // Consecutive turns spent fortified (max 2: +20% / +40% defense).
+    int turnsFortified = 0;
+    // Siege units with "Must set up to ranged attack" must spend 1 move setting up.
+    bool isSetUpForRangedAttack = false;
+    int sight = 2;
+    std::vector<std::string> requiredTech;
     // f30ade602: a unit is something a city builds, so it carries the same
     // numbers a building does - what it costs to build and to buy.
     int cost = 0;
@@ -141,11 +154,23 @@ public:
     // 398b612d8: how many tiles the unit can make out around it - two for most,
     // and one fewer for those whose eyes are on the road ahead only.
     int getVisibilityRange() const;
-    // 40db822a7: how far the unit may walk in a turn, which is how far its kind
-    // walks plus every ability that reads "one tile further" - the Mobility
-    // promotion that commit added reaches a unit this way (upstream
-    // MapUnit.getMaxMovement).
+    int getAttackRange() const;
+    int getMaxAttacks() const;
     int GetMaxMovement() const;
+    // Experience and promotions (2605ce6b7, 833760ab3).
+    int xpForNextLevel() const;
+    bool canPromote() const;
+    std::vector<std::string> availablePromotions() const;
+    bool addPromotion(const std::string& promotionName);
+    // Unit upgrades (1b2fa7317).
+    int getUpgradeCost(const class CivilizationInfo* civInfo) const;
+    bool canUpgrade(const TileInfo* tile, const class CivilizationInfo* civInfo) const;
+    bool upgrade(TileInfo* tile, class CivilizationInfo* civInfo);
+    // Worker improvement list and manual build start.
+    std::vector<std::string> getAvailableImprovements(const TileInfo* tile,
+                                                      const class CivilizationInfo* civInfo) const;
+    bool startImprovement(TileInfo* tile, class CivilizationInfo* civInfo,
+                          const std::string& improvementName);
     // 8b748384a: some units need a resource the whole civilization has to own -
     // there are no horses, there is no chariot archer to be had.
     std::string requiredResource;

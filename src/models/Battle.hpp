@@ -41,11 +41,36 @@ public:
                                           const TileInfo* defenderTile = nullptr,
                                           bool defenderIsCity = false);
 
-    // Wherever upstream asks a fighting man for the civilization he belongs to,
-    // the port asks the civilization that is playing - there is only the one.
+    // Resolve the civilization owning a combatant (falls back to UnCivGame::Current).
+    static const CivilizationInfo* civilizationOf(const Unit* combatant,
+                                                  const TileInfo* referenceTile = nullptr) {
+        if (combatant && combatant->owner == kBarbarianOwner) return nullptr;
+        if (referenceTile && referenceTile->civInfo && referenceTile->civInfo->tileMap) {
+            if (combatant) {
+                if (const CivilizationInfo* found =
+                        referenceTile->civInfo->tileMap->getCivByOwner(combatant->owner))
+                    return found;
+            }
+        }
+        const game::UnCivGame* running = game::UnCivGame::Current;
+        if (running && running->civInfo) {
+            if (!combatant || running->civInfo->ownerId == combatant->owner)
+                return running->civInfo;
+            if (running->civInfo->tileMap)
+                return running->civInfo->tileMap->getCivByOwner(combatant->owner);
+        }
+        return nullptr;
+    }
+
     static const CivilizationInfo* currentCivilization() {
         const game::UnCivGame* running = game::UnCivGame::Current;
         return running ? running->civInfo : nullptr;
+    }
+
+    static bool isRoughTerrain(const TileInfo* tile) {
+        if (!tile) return false;
+        return tile->terrain == "TERRAIN_HILLS" || tile->feature == "FEATURE_FOREST" ||
+               tile->feature == "FEATURE_JUNGLE";
     }
 
     // Whether what a unit is made of is there for it to be made of. Units.json
@@ -68,20 +93,17 @@ public:
         return false;
     }
 
-    // 2d302ea2d: what a unit carries against the kind of enemy it is facing,
-    // which upstream writes as one line per unit - "Bonus vs Mounted 50%",
-    // "Penalty vs City 33%", "Bonus vs City 200%" for a catapult. The kind is
-    // read off the enemy, and a city on the receiving end counts as its own.
     static ModifierMap getGeneralModifiers(const Unit* combatant, const Unit* enemy,
-                                           bool enemyIsCity = false) {
+                                           bool enemyIsCity = false,
+                                           const TileInfo* referenceTile = nullptr) {
         ModifierMap modifiers;
         if (!combatant) return modifiers;
-        for (const std::string& unique : combatant->uniques) {
+        for (const std::string& unique : combatant->getUniques()) {
             bool bonus = false;
             std::string rest;
             if (unique.rfind("Bonus vs ", 0) == 0) { bonus = true; rest = unique.substr(9); }
             else if (unique.rfind("Penalty vs ", 0) == 0) { rest = unique.substr(11); }
-            else continue; // not one of the "does better against" abilities
+            else continue;
             const std::size_t space = rest.find(' ');
             if (space == std::string::npos) continue;
             const std::string kind = rest.substr(0, space);
@@ -91,60 +113,54 @@ public:
             if (kind == "City") matches = enemyIsCity;
             else if (enemy) matches = enemy->unitType == unitCategoryFromName(kind);
             if (!matches) continue;
-            modifiers[(bonus ? "Bonus vs " : "Penalty vs ") + kind] =
+            modifiers[(bonus ? "Bonus vs " : "Penalty vs ") + kind] +=
                 bonus ? amount : -amount;
         }
-        // f127c9ac3: and a unit whose iron or horses the nation does not own
-        // fights a quarter worse for wanting them - a swordsman with no iron
-        // behind him swings a club, and the name says why in the battle table.
-        // d5a5c400b: upstream says which resource a unit wants on the screen
-        // where a city picks what to build next - "Requires Horses" above its
-        // description rather than among the rest. Screens are not ported, so
-        // there is nowhere here to say it; the port's own unit description
-        // already carries the same line as "Required resource:".
-        if (!combatant->requiredResource.empty() &&
-            !civHasResource(currentCivilization(), combatant->requiredResource))
+        const CivilizationInfo* ownCiv = civilizationOf(combatant, referenceTile);
+        if (!combatant->requiredResource.empty() && ownCiv &&
+            !civHasResource(ownCiv, combatant->requiredResource))
             modifiers["Missing resource"] = -0.25f;
-        // 8a7719e63: upstream soon stopped asking whether the resource was owned
-        // at all and began asking whether it ran short - the swordsmen in the
-        // field eat the iron as fast as it is mined, and it is being short of it
-        // that is felt. The port's count is of what the nation owns, with nothing
-        // taken off for the men already armed with it, so wanting it and having
-        // none of it are the same thing.
-        // cb537b0f8: and every man fights a third better against barbarians than
-        // against a drilled army - a band of raiders is no line of battle.
-        // Upstream asks whether the enemy belongs to the civilization that owns
-        // nothing; a barbarian here simply carries the second owner.
-        if (enemy && enemy->owner == kBarbarianOwner) modifiers["vs Barbarians"] = 0.33f;
-        // 3fe6bbeec: a nation whose people are grumbling fights worse - two
-        // percent weaker for every point of happiness it is short of content, on
-        // the attack as much as on the defence. The beating stops at ninety
-        // percent: past forty-five points of unhappiness a soldier swings no
-        // worse than that instead of doing no damage at all. Upstream wrote the
-        // cap the wrong way round in this very commit - reward rather than
-        // punishment - and put it right eight days later in 406fa60f6; the port
-        // takes the cap the way both commits mean it.
-        if (const CivilizationInfo* unhappyCiv = currentCivilization()) {
-            const float happiness = static_cast<float>(unhappyCiv->GetHappinessForNextTurn());
+        if (enemy && enemy->owner == kBarbarianOwner) {
+            modifiers["vs Barbarians"] = 0.33f;
+            if (ownCiv && ownCiv->hasPolicy("Honor"))
+                modifiers["Honor vs Barbarians"] = 0.25f;
+        }
+        if (ownCiv) {
+            const float happiness = static_cast<float>(ownCiv->GetHappinessForNextTurn());
             if (happiness < 0.0f)
                 modifiers["Unhappiness"] = std::max(0.02f * happiness, -0.9f);
         }
         return modifiers;
     }
 
-    // 7ff9f1794: the only modifier there is so far is the ground the defender is
-    // standing on - a hill or a wood makes him a quarter stronger.
-    // 2d302ea2d: whoever defends himself carries the same "does better against"
-    // abilities into his own defence, so the enemy is asked about as well.
     static ModifierMap getDefenceModifiers(const Unit* defender, const TileInfo* defenderTile,
                                            const Unit* attacker = nullptr) {
-        ModifierMap modifiers = getGeneralModifiers(defender, attacker);
-        if (!defender || !defenderTile) return modifiers;
-        // 8b748384a: a chariot is no shelter to the man riding it - whatever the
-        // ground would give anybody else, it gives him nothing.
-        if (defender->hasUnique("No Defensive Terrain Bonus")) return modifiers;
-        const float tileDefenceBonus = defenderTile->getDefensiveBonus();
-        if (tileDefenceBonus > 0.0f) modifiers["Terrain"] = tileDefenceBonus;
+        ModifierMap modifiers = getGeneralModifiers(defender, attacker, false, defenderTile);
+        if (!defender) return modifiers;
+        if (defenderTile && !defender->hasUnique("No Defensive Terrain Bonus")) {
+            const float tileDefenceBonus = defenderTile->getDefensiveBonus();
+            if (tileDefenceBonus > 0.0f) modifiers["Terrain"] = tileDefenceBonus;
+        }
+        // Fortification bonus (+20% first turn, +40% after 2+ turns).
+        if (defender->fortified || defender->turnsFortified > 0) {
+            const int fortTurns = std::max(1, std::min(2, defender->turnsFortified));
+            modifiers["Fortified"] = 0.20f * static_cast<float>(fortTurns);
+        }
+        // Promotion bonuses on defense.
+        if (defenderTile) {
+            const bool rough = isRoughTerrain(defenderTile);
+            float terrainPromo = 0.0f;
+            float rangedCover = 0.0f;
+            for (const std::string& unique : defender->getUniques()) {
+                if (rough && unique == "+15% Strength in Rough terrain") terrainPromo += 0.15f;
+                if (!rough && unique == "+15% Strength in Open terrain") terrainPromo += 0.15f;
+                if (attacker && attacker->isRanged() && unique == "+33% Defense vs Ranged")
+                    rangedCover += 0.33f;
+            }
+            if (terrainPromo > 0.0f)
+                modifiers[rough ? "Rough terrain promo" : "Open terrain promo"] = terrainPromo;
+            if (rangedCover > 0.0f) modifiers["Cover"] = rangedCover;
+        }
         return modifiers;
     }
 
@@ -237,6 +253,10 @@ public:
         result.defenderName = defender->getName();
         result.attackerHealth = attacker->health;
         result.defenderHealth = defender->health;
+        result.attackerModifiers = getAttackModifiers(attacker, defender, defenderTile);
+        result.defenderModifiers = getDefenceModifiers(defender, defenderTile, attacker);
+        result.attackerStrength = getAttackingStrength(attacker, defender, defenderTile);
+        result.defenderStrength = getDefendingStrength(defender, defenderTile, attacker);
         // 7ff9f1794: each side defends itself on its own ground.
         result.damageToAttacker = calculateDamageToAttacker(attacker, defender, attackerTile);
         result.damageToDefender = calculateDamageToDefender(attacker, defender, defenderTile);
@@ -289,6 +309,10 @@ public:
     // owned here) reassigns them where it does already, with no unassign of its
     // own to move.
     static void attackCity(Unit* attacker, CityInfo* city, TileMap* tileMap);
+    // City ranged bombardment against an enemy unit within 2 tiles.
+    static BattlePreview previewCityBombard(const CityInfo* city, const Unit* defender,
+                                            const TileInfo* defenderTile = nullptr);
+    static bool cityAttackUnit(CityInfo* city, Unit* defender, TileMap* tileMap);
 
     // 5d00adb7f: carries the fight out. Defined in TileMap.cpp, which is where
     // the map a fight happens on lives.

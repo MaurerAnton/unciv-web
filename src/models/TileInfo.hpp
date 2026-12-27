@@ -97,6 +97,10 @@ public:
     // is null", which the port spells IMPROVEMENT_NONE).
     bool IsImproved() const;
     void StartWorkingOnImprovement(TileImprovement* improvement);
+    // Start a synthetic feature removal action ("Remove Forest", "Remove Jungle", "Remove Marsh").
+    void StartRemovingFeature(const std::string& actionName, const CivilizationInfo* civ);
+    // Check whether a specific civilization can build an improvement (or remove a feature) here.
+    bool CanBuildImprovementFor(const std::string& improvementName, const CivilizationInfo* civ) const;
     // b6d235a4d: one turn of work spent here - what used to be part of
     // NextTurn, now done by the worker standing on the tile (Unit's post-turn
     // action), so that only units actually on the tile make it progress.

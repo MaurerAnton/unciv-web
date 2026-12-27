@@ -7,6 +7,7 @@
 #include <nlohmann/json.hpp>
 
 #include "models/Policy.hpp"
+#include "models/Promotion.hpp"
 
 namespace unciv {
 
@@ -29,8 +30,13 @@ public:
     // picked - Policies below is the same thing flat, by name.
     std::unordered_map<std::string, PolicyBranch> PolicyBranches;
     std::unordered_map<std::string, Policy> Policies;
+    std::unordered_map<std::string, Promotion> promotions;
     std::unordered_map<std::string, std::string> civilizations;
     std::unordered_map<std::string, std::string> leaders;
+    // Readable civilization name ("Babylon", "Rome", ...) -> leader name.
+    std::unordered_map<std::string, std::string> civilizationLeaders;
+    // Readable civilization name -> {primaryColor, secondaryColor} hex codes.
+    std::unordered_map<std::string, std::pair<std::string, std::string>> civilizationColors;
     // c6ebb733a: city names belong to the civilization, not to the city - the
     // nth city of Babylon is named from Babylon's list.
     std::unordered_map<std::string, std::vector<std::string>> civilizationCities;
