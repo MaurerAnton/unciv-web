@@ -247,12 +247,32 @@ public:
      * @param newRow true: The cell gets colspan(2) and row().
      * @param action Callback invoked when checked state changes.
      */
+    void addCheckboxInitial(gdx::Table& table,
+                            const std::string& text,
+                            bool initialState,
+                            bool updateWorld = false,
+                            bool newRow = true,
+                            std::function<void(bool)> action = nullptr) const;
+
+    /**
+     * Adds a CheckBox into a table row or cell (without using a reference) - literal form.
+     *
+     * Only viable for rvalue `bool`s (such as the literal `true`), so that an lvalue `bool`
+     * settings field binds unambiguously to the `bool&` overload below instead of being
+     * ambiguous between equally good by-value and by-reference overloads.
+     */
+    template <typename B>
+        requires std::is_same_v<std::remove_cvref_t<B>, bool> &&
+                 (!std::is_lvalue_reference_v<B>)
     void addCheckbox(gdx::Table& table,
                      const std::string& text,
-                     bool initialState,
+                     B&& initialState,
                      bool updateWorld = false,
                      bool newRow = true,
-                     std::function<void(bool)> action = nullptr) const;
+                     std::function<void(bool)> action = nullptr) const {
+        addCheckboxInitial(table, text, static_cast<bool>(initialState), updateWorld, newRow,
+                           std::move(action));
+    }
 
     /**
      * Adds a CheckBox bound to a [MutableProperty<bool>] (mirrors `KMutableProperty0<Boolean>`).

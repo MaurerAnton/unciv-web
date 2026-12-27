@@ -346,12 +346,12 @@ gdx::Cell& OptionsPopupHelpers::addHeader(gdx::Table& table, const std::string& 
     return cell;
 }
 
-void OptionsPopupHelpers::addCheckbox(gdx::Table& table,
-                                      const std::string& text,
-                                      bool initialState,
-                                      bool updateWorld,
-                                      bool newRow,
-                                      std::function<void(bool)> action) const {
+void OptionsPopupHelpers::addCheckboxInitial(gdx::Table& table,
+                                             const std::string& text,
+                                             bool initialState,
+                                             bool updateWorld,
+                                             bool newRow,
+                                             std::function<void(bool)> action) const {
     auto checkbox = components::extensions::toCheckBox(
         text,
         initialState,
@@ -376,7 +376,7 @@ void OptionsPopupHelpers::addCheckbox(gdx::Table& table,
                                       bool updateWorld,
                                       std::function<void(bool)> action) const {
     const bool initial = settingsProperty.get();
-    addCheckbox(
+    addCheckboxInitial(
         table,
         text,
         initial,

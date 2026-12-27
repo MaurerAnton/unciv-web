@@ -48,6 +48,13 @@ COMMON_RULES = """MANDATORY RULES:
    - never use a default-initialized nested struct (`Style{}`) as a default parameter on a
      constructor inside its enclosing class (GCC/Clang reject it); define the struct
      outside the class and alias `using Style = FooStyle;` inside, or provide an overload;
+   - never overload `f(bool)` and `f(bool&)` in the same class: an lvalue `bool` makes both
+     viable and exact, which is ambiguous on GCC/Clang/MSVC/Emscripten. Instead keep a real
+     `f(bool&)` overload for settable fields and take literals through a constrained
+     forwarding template (`template <typename B> requires std::is_same_v<std::remove_cvref_t<B>, bool>
+     && !std::is_lvalue_reference_v<B>`, then forward to a distinctly named `fInitial(...)`);
+   - never compare/concatenate `const char*` with `std::string` via `+` on the left of a
+     string literal - build the result from `std::string(...)` first;
    - disambiguate overloaded functions at the call site rather than deleting overloads.
 8. Available runtime (`src/gdx/`): `KotlinCompat.hpp` (OrderedMap, OrderedSet, Random,
    str::*), `Math.hpp` (Vector2, Vector3, Rectangle, MathUtils, Interpolation),

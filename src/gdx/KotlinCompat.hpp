@@ -34,6 +34,9 @@ class OrderedMap {
 public:
     using Entry = std::pair<K, V>;
     using ListType = std::list<Entry>;
+    using key_type = K;
+    using mapped_type = V;
+    using value_type = Entry;
     using iterator = typename ListType::iterator;
     using const_iterator = typename ListType::const_iterator;
 
@@ -85,6 +88,9 @@ public:
     }
 
     void put(const K& key, V value) { insertOrAssign(key, std::move(value)); }
+
+    // std::map-compatible spelling so generic (de)serialization code can use either type.
+    void insert_or_assign(const K& key, V value) { insertOrAssign(key, std::move(value)); }
 
     bool contains(const K& key) const { return index_.find(key) != index_.end(); }
     std::size_t count(const K& key) const { return contains(key) ? 1 : 0; }

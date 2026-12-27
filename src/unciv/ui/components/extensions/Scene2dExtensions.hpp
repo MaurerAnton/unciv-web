@@ -7,6 +7,7 @@
 #include "unciv/Constants.hpp"
 #include "unciv/ForwardDecls.hpp"
 #include "unciv/models/skins/SkinStrings.hpp"
+#include "unciv/ui/components/widgets/IconCircleGroup.hpp"
 
 #include <any>
 #include <cstdint>
@@ -23,8 +24,6 @@ class Portrait;
 } // namespace unciv::ui::images
 
 namespace unciv::ui::components::widgets {
-template <typename T>
-class IconCircleGroup;
 class IconCircleButton;
 } // namespace unciv::ui::components::widgets
 

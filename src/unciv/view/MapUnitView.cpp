@@ -86,7 +86,7 @@ MapUnitView wrapMapUnit(GameView* gameView,
     if (gameView != nullptr) {
         return gameView->getMapUnitView(unit);
     }
-    return MapUnitView(unit, viewer, spectatorMode, gameView);
+    return MapUnitView(&unit, viewer, spectatorMode, gameView);
 }
 
 std::shared_ptr<TileView> wrapTile(GameView* gameView,

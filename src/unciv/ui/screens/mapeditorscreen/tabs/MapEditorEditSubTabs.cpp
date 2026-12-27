@@ -129,8 +129,9 @@ std::shared_ptr<gdx::Actor> resolveCategoryIcon(const std::string& iconPath, flo
         return images::ImageGetter::getNationIcon(entryName);
     }
     if (category == "Terrain") {
-        auto img = images::ImageGetter::getImage("TileSets/" + Constants::defaultTileset +
-                                                 "/Tiles/" + entryName);
+        auto img = images::ImageGetter::getImage(std::string("TileSets/") +
+                                                 Constants::defaultTileset + "/Tiles/" +
+                                                 entryName);
         if (img) img->setSize(iconSize, iconSize);
         return img;
     }

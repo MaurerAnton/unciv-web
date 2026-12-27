@@ -71,13 +71,17 @@ protected:
         return OptionsPopupHelpers::addHeader(*this, text);
     }
 
+    /** Rvalue-`bool` overload so lvalue settings fields pick the `bool&` overload below. */
+    template <typename B>
+        requires std::is_same_v<std::remove_cvref_t<B>, bool> &&
+                 (!std::is_lvalue_reference_v<B>)
     void addCheckbox(const std::string& text,
-                     bool initialState,
+                     B&& initialState,
                      bool updateWorld = false,
                      bool newRow = true,
                      std::function<void(bool)> action = nullptr) {
-        OptionsPopupHelpers::addCheckbox(*this, text, initialState, updateWorld, newRow,
-                                         std::move(action));
+        OptionsPopupHelpers::addCheckboxInitial(*this, text, static_cast<bool>(initialState),
+                                                updateWorld, newRow, std::move(action));
     }
 
     void addCheckbox(const std::string& text,
@@ -91,9 +95,16 @@ protected:
     void addCheckbox(const std::string& text,
                      bool& settingsField,
                      bool updateWorld = false,
+                     bool newRow = true,
                      std::function<void(bool)> action = nullptr) {
-        OptionsPopupHelpers::addCheckbox(*this, text, settingsField, updateWorld,
-                                         std::move(action));
+        OptionsPopupHelpers::addCheckboxInitial(
+            *this, text, settingsField, updateWorld, newRow,
+            [&settingsField, cb = std::move(action)](bool checked) {
+                settingsField = checked;
+                if (cb) {
+                    cb(checked);
+                }
+            });
     }
 
     template <typename T, typename Iterable>
