@@ -1,0 +1,145 @@
+name: unciv-full-crossplatform
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check translation coverage, LOC parity, and English-only repo rules
+        run: |
+          python3 tools/translation_audit.py
+          python3 - <<'PY'
+          import glob, re, sys
+          cyr = re.compile(r'[А-Яа-яЁё]')
+          bad = []
+          for pat in ["src/gdx/**/*", "src/unciv/**/*", "src/desktop/**/*", "tests/unciv/**/*", "tools/*"]:
+              for p in glob.glob(pat, recursive=True):
+                  try:
+                      txt = open(p, encoding="utf-8").read()
+                  except Exception:
+                      continue
+                  if cyr.search(txt):
+                      bad.append(p)
+          assert not bad, f"Cyrillic text found in: {bad}"
+          print("English-only audit PASSED.")
+          PY
+
+  build-matrix:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-gcc
+            os: ubuntu-latest
+            cc: gcc
+            cxx: g++
+            headless: "OFF"
+          - name: linux-clang
+            os: ubuntu-latest
+            cc: clang
+            cxx: clang++
+            headless: "ON"
+          - name: macos-clang
+            os: macos-latest
+            cc: clang
+            cxx: clang++
+            headless: "ON"
+          - name: windows-msvc
+            os: windows-latest
+            headless: "ON"
+
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build ccache pkg-config nlohmann-json3-dev \
+            libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev clang
+
+      - name: Install macOS dependencies
+        if: runner.os == 'macOS'
+        run: brew install ninja ccache
+
+      - name: Install Windows Ninja
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: choco install ninja -y
+
+      - name: Setup ccache
+        if: runner.os != 'Windows'
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: unciv-full-${{ matrix.name }}
+
+      - name: Configure (Unix)
+        if: runner.os != 'Windows'
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: |
+          cmake -G Ninja -S . -B build-full \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DBUILD_UNCIV_FULL=ON \
+            -DUNCIV_FULL_ONLY=ON \
+            -DUNCIV_FULL_HEADLESS=${{ matrix.headless }}
+
+      - name: Configure (Windows MSVC)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cmake -S . -B build-full `
+            -DBUILD_UNCIV_FULL=ON `
+            -DUNCIV_FULL_ONLY=ON `
+            -DUNCIV_FULL_HEADLESS=ON
+
+      - name: Build (Unix)
+        if: runner.os != 'Windows'
+        run: cmake --build build-full --parallel
+
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: cmake --build build-full --config RelWithDebInfo --parallel
+
+      - name: Run full C++20 unit tests
+        shell: bash
+        run: |
+          if [ -f build-full/src/unciv/unciv_full_tests ]; then
+            ./build-full/src/unciv/unciv_full_tests
+          elif [ -f build-full/src/unciv/RelWithDebInfo/unciv_full_tests.exe ]; then
+            ./build-full/src/unciv/RelWithDebInfo/unciv_full_tests.exe
+          else
+            echo "No unciv_full_tests target yet (scaffolding phase)."
+          fi
+
+  build-wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install emscripten
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.61
+      - name: Install ninja
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+      - name: Configure full C++20 WASM
+        run: |
+          emcmake cmake -G Ninja -S . -B build-full-wasm \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_UNCIV_FULL=ON \
+            -DUNCIV_FULL_ONLY=ON \
+            -DUNCIV_FULL_HEADLESS=ON
+      - name: Build full C++20 WASM
+        run: cmake --build build-full-wasm --parallel

@@ -13,6 +13,16 @@ option(BUILD_TESTS "Build tests" OFF)
 option(USE_SDL2 "Use SDL2 for rendering" ON)
 # The browser target: set by emcmake (or by hand), see the end of this file.
 option(UNCIV_WASM "Build the browser target (Emscripten)" ${EMSCRIPTEN})
+option(BUILD_UNCIV_FULL "Build full cross-platform C++20 Unciv translation" OFF)
+option(UNCIV_FULL_ONLY "Build only the full C++20 Unciv translation targets" OFF)
+
+if(BUILD_UNCIV_FULL)
+    add_subdirectory(src/unciv)
+endif()
+
+if(UNCIV_FULL_ONLY)
+    return()
+endif()
 
 if(NOT UNCIV_WASM)
     find_package(PkgConfig REQUIRED)
