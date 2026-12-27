@@ -76,12 +76,7 @@ public:
     virtual const PlatformScreenReader& getScreenReader() const { return PlatformScreenReader::none(); }
 
     /** Default no-op platform implementation mirroring PlatformSpecific.noPlatform. */
-    class NoPlatform final : public PlatformSpecific {
-    public:
-        std::optional<std::string> getCustomDataDirectory() const override { return std::nullopt; }
-        void setCustomDataDirectory(const std::optional<std::string>& path) override { (void)path; }
-        std::optional<int> getGcCount() const override { return std::nullopt; }
-    };
+    class NoPlatform;
 
     /** Returns the lazily initialized fallback no-op PlatformSpecific instance. */
     static PlatformSpecific& noPlatform();
@@ -95,6 +90,13 @@ public:
 
     /** Registers a callback (e.g. from UncivGame) that resolves the active PlatformSpecific instance. */
     static void setCurrentProvider(CurrentProviderFn provider);
+};
+
+class PlatformSpecific::NoPlatform final : public PlatformSpecific {
+public:
+    std::optional<std::string> getCustomDataDirectory() const override { return std::nullopt; }
+    void setCustomDataDirectory(const std::optional<std::string>& path) override { (void)path; }
+    std::optional<int> getGcCount() const override { return std::nullopt; }
 };
 
 } // namespace unciv::utils

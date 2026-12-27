@@ -42,7 +42,7 @@ public:
     }
 
     /** Default no-op screen reader implementation mirroring PlatformScreenReader.None. */
-    class NoOpScreenReader final : public PlatformScreenReader {};
+    class NoOpScreenReader;
 
     /** Singleton no-op screen reader instance mirroring PlatformScreenReader.None. */
     static PlatformScreenReader& none();
@@ -50,5 +50,7 @@ public:
     /** Shared pointer to the singleton no-op screen reader instance. */
     static std::shared_ptr<PlatformScreenReader> noneShared();
 };
+
+class PlatformScreenReader::NoOpScreenReader final : public PlatformScreenReader {};
 
 } // namespace unciv::utils
