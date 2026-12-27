@@ -287,6 +287,18 @@ public:
     void addCheckbox(gdx::Table& table,
                      const std::string& text,
                      bool& settingsField,
+                     bool updateWorld,
+                     bool newRow,
+                     std::function<void(bool)> action = nullptr) const {
+        addCheckbox(table, text, MutableProperty<bool>(settingsField), updateWorld,
+                    std::move(action));
+        (void)newRow;
+    }
+
+    /** Convenience overload binding directly to a `bool&` field (implicit new row). */
+    void addCheckbox(gdx::Table& table,
+                     const std::string& text,
+                     bool& settingsField,
                      bool updateWorld = false,
                      std::function<void(bool)> action = nullptr) const {
         addCheckbox(table, text, MutableProperty<bool>(settingsField), updateWorld,
@@ -305,7 +317,7 @@ public:
         const std::string& text,
         MutableProperty<T> property,
         const Iterable& items,
-        std::function<void(const T&, const T&)> action = nullptr) const {
+        std::type_identity_t<std::function<void(const T&, const T&)>> action = nullptr) const {
         table.add(components::extensions::toLabel(text)).left().fillX();
 
         auto select = std::make_shared<gdx::SelectBox<T>>();
@@ -342,7 +354,7 @@ public:
         const std::string& text,
         T& field,
         const Iterable& items,
-        std::function<void(const T&, const T&)> action = nullptr) const {
+        std::type_identity_t<std::function<void(const T&, const T&)>> action = nullptr) const {
         return addSelectBox<T>(table, text, MutableProperty<T>(field), items, std::move(action));
     }
 

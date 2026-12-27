@@ -12,6 +12,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -95,7 +96,22 @@ protected:
     void addCheckbox(const std::string& text,
                      bool& settingsField,
                      bool updateWorld = false,
-                     bool newRow = true,
+                     std::function<void(bool)> action = nullptr) {
+        OptionsPopupHelpers::addCheckboxInitial(
+            *this, text, settingsField, updateWorld, /*newRow=*/true,
+            [&settingsField, cb = std::move(action)](bool checked) {
+                settingsField = checked;
+                if (cb) {
+                    cb(checked);
+                }
+            });
+    }
+
+    /** `bool&` with explicit `newRow`, mirroring Kotlin `addCheckbox(text, prop, updateWorld, newRow)` usage. */
+    void addCheckbox(const std::string& text,
+                     bool& settingsField,
+                     bool updateWorld,
+                     bool newRow,
                      std::function<void(bool)> action = nullptr) {
         OptionsPopupHelpers::addCheckboxInitial(
             *this, text, settingsField, updateWorld, newRow,
@@ -112,7 +128,7 @@ protected:
         const std::string& text,
         MutableProperty<T> property,
         const Iterable& items,
-        std::function<void(const T&, const T&)> action = nullptr) {
+        std::type_identity_t<std::function<void(const T&, const T&)>> action = nullptr) {
         return OptionsPopupHelpers::addSelectBox<T>(*this, text, std::move(property), items,
                                                     std::move(action));
     }
@@ -122,7 +138,7 @@ protected:
         const std::string& text,
         T& field,
         const Iterable& items,
-        std::function<void(const T&, const T&)> action = nullptr) {
+        std::type_identity_t<std::function<void(const T&, const T&)>> action = nullptr) {
         return OptionsPopupHelpers::addSelectBox<T>(*this, text, field, items, std::move(action));
     }
 
