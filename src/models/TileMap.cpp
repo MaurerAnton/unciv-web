@@ -447,6 +447,7 @@ Unit* TileMap::placeBarbarianUnit() {
 }
 
 TileMap::~TileMap() {
+    if (!UnitRegistry::isAlive()) return;
     for (const auto& unit : units)
         if (unit) UnitRegistry::instance().removeUnit(unit.get());
 }

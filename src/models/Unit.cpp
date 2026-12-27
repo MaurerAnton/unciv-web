@@ -33,6 +33,15 @@ int nextUnitId() {
 Unit::Unit(const std::string& type, int owner, int x, int y)
     : type(type), id(nextUnitId()), owner(owner), x(x), y(y) {}
 
+namespace {
+bool g_unitRegistryAlive = false;
+} // namespace
+
+UnitRegistry::UnitRegistry() { g_unitRegistryAlive = true; }
+UnitRegistry::~UnitRegistry() { g_unitRegistryAlive = false; }
+
+bool UnitRegistry::isAlive() { return g_unitRegistryAlive; }
+
 UnitRegistry& UnitRegistry::instance() {
     static UnitRegistry registry;
     return registry;

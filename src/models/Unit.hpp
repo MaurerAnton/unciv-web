@@ -305,6 +305,10 @@ public:
 class UnitRegistry {
 public:
     static UnitRegistry& instance();
+    static bool isAlive();
+
+    UnitRegistry();
+    ~UnitRegistry();
 
     // 833760ab3: upstream found TileInfo.getUnits() - which every movement sum
     // asked for - spent its time building a list of two and throwing away what
