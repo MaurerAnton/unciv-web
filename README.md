@@ -93,9 +93,29 @@ A Civ-like game for Desktop (C++ port)
 * Total War speeds every city's work on whoever it is raising for the army and
   sends him out already blooded, and Militarism buys soldiers at a third off
   (040866609)
+* Multiple AI rival civilizations sharing the same world map, each founding
+  cities, researching technologies, adopting policies, training armies, and
+  expanding on their own
+* Diplomacy between civilizations: first contact, declaring war, peace treaties
+  with AI evaluation and reparations, Open Borders, Declarations of Friendship,
+  Denouncements, 30-turn luxury and strategic resource trades, and itemized
+  opinion modifiers
+* Unit experience, levels, and 24 promotions (`UnitPromotions.json`), along with
+  unit upgrades, fortification bonuses, siege setup, Dijkstra shortest-path
+  movement, and ranged combat without advancing onto the target tile
+* City bombardment defense against nearby enemies, purchasing tiles with gold,
+  manual citizen tile assignment, and building specialist slotting
+* Worker improvement picker with forest/jungle chopping and marsh clearing,
+  unified odd-q flat-top hex geometry, and Domination, Science, and Cultural
+  victory tracking
+* Upgraded browser interface with live combat preview cards, minimap, tile
+  yields overlay, Diplomacy tab, Empire overview, and customizable New Game
+  setup
 
 ## What's next?
-* Other civilizations (combat-only)
-* Diplomacy options
+* City-States and influence mechanics
+* Embarkation and naval warfare
+* Religion and Faith
+* Espionage and Great Works
 
 # [Credits and 3rd parties](Credits.md)

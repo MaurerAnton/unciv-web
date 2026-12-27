@@ -24,7 +24,46 @@ jobs:
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 
       - name: Build
-        run: cmake --build build -- -j1
+        run: cmake --build build -- -j2
 
       - name: Run
         run: timeout 30 ./build/src/unciv || true
+
+      - name: Build & run end-to-end engine/WebApi tests (ASan + UBSan)
+        run: |
+          mkdir -p build/test_obj
+          find src/core src/data src/models src/web -name '*.cpp' -print0 \
+            | xargs -0 -n 1 -P 2 bash -c '
+              f="$1"
+              out="build/test_obj/$(echo "$f" | tr "/" "_").o"
+              g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Wno-unused-parameter -Isrc -Ithird_party -c "$f" -o "$out"
+            ' _
+          g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Isrc -Ithird_party \
+            -c tests/test_webapi.cpp -o build/test_obj/test_webapi.o
+          g++ -std=c++20 -O1 -g -fsanitize=address,undefined \
+            build/test_obj/*.o -o build/test_webapi
+          ./build/test_webapi
+
+      - name: Verify web frontend syntax, JSON data, and WASM export parity
+        run: |
+          node --check web/main.js
+          python3 - <<'PY'
+          import glob, json, re, sys
+          for path in sorted(glob.glob("data/jsons/*.json")):
+              with open(path, encoding="utf-8") as f:
+                  json.load(f)
+          webapi = open("src/web/WebApi.cpp", encoding="utf-8").read()
+          cmake = open("CMakeLists.txt", encoding="utf-8").read()
+          mainjs = open("web/main.js", encoding="utf-8").read()
+          indexhtml = open("web/index.html", encoding="utf-8").read()
+          cpp_exports = set(re.findall(r'WEBAPI_EXPORT\s+[^\(]+\b(unciv_[a-zA-Z0-9_]+)\s*\(', webapi))
+          cmake_match = re.search(r'-sEXPORTED_FUNCTIONS=([^\s"]+)', cmake)
+          cmake_exports = set(re.findall(r'_(unciv_[a-zA-Z0-9_]+)', cmake_match.group(1))) if cmake_match else set()
+          js_wraps = set(re.findall(r'wrap\(\s*["\'](unciv_[a-zA-Z0-9_]+)["\']', mainjs))
+          assert cpp_exports == cmake_exports, f"CMake mismatch: {cpp_exports ^ cmake_exports}"
+          assert js_wraps <= cpp_exports, f"JS wraps missing in C++: {js_wraps - cpp_exports}"
+          html_ids = set(re.findall(r'\bid=["\']([^"\']+)["\']', indexhtml))
+          js_ids = set(re.findall(r'getElementById\(\s*["\']([^"\']+)["\']', mainjs)) | set(re.findall(r'(?<![\w$])\$\(\s*["\']([^"\']+)["\']\s*\)', mainjs))
+          assert js_ids <= html_ids, f"Missing DOM IDs: {sorted(js_ids - html_ids)}"
+          print(f"Verified {len(cpp_exports)} WASM exports and {len(js_ids)} DOM IDs.")
+          PY

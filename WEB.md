@@ -7,16 +7,20 @@ here builds the game with emscripten and publishes it to GitHub Pages.
 
 ## The shape of it
 
-* `src/core`, `src/data`, `src/models` — the port itself, copied across unchanged.
-  The port's own `src/render` (SDL2) is left out; nothing else is taken.
-* `src/web/WebApi.cpp` — the whole front of the browser build. It keeps one map
-  and one civilization, and answers questions about them as json: the state of
-  the world, what a city may build, the technologies, the policies, who a unit
-  could strike. It holds no rules of its own, so adding to the port adds to the
-  page.
-* `web/index.html`, `web/main.js`, `web/style.css` — the page: a hex map with fog
-  of war, units you can walk and fight with, city production, research, policies,
-  and a save kept in the browser.
+* `src/core`, `src/data`, `src/models` — the C++20 game engine (maps, cities,
+  units, combat, promotions, technologies, policies, AI civilizations, and
+  diplomacy). The native `src/render` (SDL2) layer is omitted from the WASM
+  target.
+* `src/web/WebApi.cpp` — the JSON bridge for the browser build. It drives
+  `GameInfo` (the player civilization, AI rivals, barbarians, and diplomacy)
+  and exposes C functions for game setup, unit movement and actions, worker
+  improvements, unit promotions, combat previews and city bombardment, city
+  production/citizens/tile buying, research, policies, diplomacy, and save/load.
+* `web/index.html`, `web/main.js`, `web/style.css` — the browser interface:
+  a flat-top hex map with fog of war, territory borders, tile yields overlay,
+  minimap, reachable/target highlights with live battle odds previews, city
+  management, tech tree, policies, Diplomacy tab, Empire overview, New Game
+  setup modal, and local browser save slots.
 * `third_party/nlohmann/json.hpp` — vendored, because there is no `pkg-config`
   where emscripten looks.
 
