@@ -306,7 +306,7 @@ void ReligionAutomation::buyMissionaryInAnyCity(logic::civilization::Civilizatio
     if (civInfo.religionManager.religion != nullptr) {
         const std::string& religionName = civInfo.religionManager.religion->name;
         for (logic::city::City* city : validCitiesToBuy) {
-            if (city->isHolyCityOf(religionName)) {
+            if (city->isHolyCityOf(std::string_view(religionName))) {
                 holyCity = city;
                 break;
             }

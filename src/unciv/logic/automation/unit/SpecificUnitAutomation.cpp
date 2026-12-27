@@ -45,10 +45,10 @@ namespace unciv::logic::automation::unit {
 namespace {
 
 using automation::civilization::AutomationCache;
-using city::City;
-using city::CityConstructions;
-using civilization::diplomacy::DiplomacyManager;
-using civilization::diplomacy::DiplomaticModifiers;
+using unciv::logic::city::City;
+using unciv::logic::city::CityConstructions;
+using unciv::logic::civilization::diplomacy::DiplomacyManager;
+using unciv::logic::civilization::diplomacy::DiplomaticModifiers;
 using map::mapunit::MapUnit;
 using map::mapunit::actions::UnitActionData;
 using map::mapunit::actions::UnitActions;

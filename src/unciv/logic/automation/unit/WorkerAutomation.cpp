@@ -46,13 +46,14 @@
 
 namespace unciv::logic::automation::unit {
 
+using unciv::logic::city::City;
+
 namespace {
 
 using automation::Automation;
 using automation::Timers;
 using automation::city::ConstructionAutomation;
 using automation::civilization::AutomationCache;
-using city::City;
 using map::mapunit::MapUnit;
 using map::mapunit::actions::UnitActions;
 using map::mapunit::actions::UnitActionsFromUniques;

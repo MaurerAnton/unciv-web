@@ -445,7 +445,7 @@ bool tryPillageImprovementDefault(map::mapunit::MapUnit& unit, bool onlyPillageT
     }
 
     return map::mapunit::actions::UnitActions::invokeUnitAction(
-        unit, models::UnitActionType::Pillage);
+        unit, map::mapunit::actions::UnitActionType::Pillage);
 }
 
 } // namespace

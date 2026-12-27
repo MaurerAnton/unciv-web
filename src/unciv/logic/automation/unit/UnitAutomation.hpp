@@ -90,7 +90,7 @@ public:
     static bool tryEnterOwnClosestCity(map::mapunit::MapUnit& unit);
 
     /** Bombards the highest-damage non-civilian enemy target within [city]'s bombard range. */
-    static bool tryBombardEnemy(city::City& city);
+    static bool tryBombardEnemy(unciv::logic::city::City& city);
 
     /**
      * Executes one turn of the unit 'Explore' action (ruins, healing if below 80 HP, exploring,
@@ -181,7 +181,7 @@ private:
     static bool tryGarrisoningLandUnit(map::mapunit::MapUnit& unit);
 
     static bool isCityThatNeedsDefendingInWartime(
-        const city::City& city,
+        const unciv::logic::city::City& city,
         const unciv::logic::civilization::Civilization& viewer);
 };
 
