@@ -17,6 +17,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include <nlohmann/json.hpp>
+
 namespace unciv::models::ruleset::validation {
 class RulesetValidator;
 } // namespace unciv::models::ruleset::validation
@@ -46,7 +48,7 @@ public:
         External
     };
 
-    /** Used only as parameter to [render]. Mirrors `FormattedLine.IconDisplay`. */
+    /** Used only as parameter to `render`. Mirrors `FormattedLine.IconDisplay`. */
     enum class IconDisplay { All, NoLink, None };
 
     /**
@@ -151,7 +153,7 @@ public:
     FormattedLine& operator=(FormattedLine&&) noexcept = default;
     ~FormattedLine() = default;
 
-    /** Deserializes a `FormattedLine` from a JSON object or plain string entry. */
+    /** Deserializes a `FormattedLine` from a JSON object or a plain string entry. */
     static FormattedLine fromJson(const nlohmann::json& j);
 
     /** Serializes non-default attributes to JSON matching the `"civilopediaText"` format. */
@@ -185,7 +187,7 @@ public:
      * @param iconDisplay Flag to omit link or all images.
      */
     std::shared_ptr<gdx::Actor> render(float labelWidth,
-                                       IconDisplay iconDisplay = IconDisplay::All);
+                                       IconDisplay iconDisplay = IconDisplay::All) const;
 
     /** Debug visualization only. Mirrors `override fun toString()`. */
     std::string toString() const;
@@ -202,7 +204,7 @@ public:
      */
     static std::string getUniqueLink(const models::ruleset::unique::Unique& unique);
 
-    /** Clears the cached ruleset and object-name map used by [getUniqueLink]. */
+    /** Clears the cached ruleset and object-name map used by `getUniqueLink`. */
     static void invalidateUniqueLinkCache();
 
     static void setRuntimeHooks(RuntimeHooks hooks);
@@ -237,12 +239,12 @@ private:
     void checkExtraImage(const models::ruleset::validation::RulesetValidator& validator,
                          std::vector<std::string>& out) const;
 
-    std::shared_ptr<gdx::Table> renderExtraImage(float labelWidth);
+    std::shared_ptr<gdx::Table> renderExtraImage(float labelWidth) const;
 
     /** Place a Ruleset object icon. @return 1 if successful for easy counting. */
     int renderIcon(const std::shared_ptr<gdx::Table>& table,
                    const std::string& iconToDisplayValue,
-                   float iconSize);
+                   float iconSize) const;
 
     /** Crops a `TextureRegionDrawable` to its content and returns it as an `Image`. */
     std::shared_ptr<gdx::Image> cropToContent(const gdx::TextureRegionDrawable& drawable) const;

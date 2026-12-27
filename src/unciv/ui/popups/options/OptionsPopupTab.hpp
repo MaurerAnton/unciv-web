@@ -107,22 +107,6 @@ protected:
             });
     }
 
-    /** `bool&` with explicit `newRow`, mirroring Kotlin `addCheckbox(text, prop, updateWorld, newRow)` usage. */
-    void addCheckbox(const std::string& text,
-                     bool& settingsField,
-                     bool updateWorld,
-                     bool newRow,
-                     std::function<void(bool)> action = nullptr) {
-        OptionsPopupHelpers::addCheckboxInitial(
-            *this, text, settingsField, updateWorld, newRow,
-            [&settingsField, cb = std::move(action)](bool checked) {
-                settingsField = checked;
-                if (cb) {
-                    cb(checked);
-                }
-            });
-    }
-
     template <typename T, typename Iterable>
     std::shared_ptr<gdx::SelectBox<T>> addSelectBox(
         const std::string& text,

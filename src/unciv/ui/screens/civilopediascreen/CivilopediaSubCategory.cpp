@@ -145,7 +145,7 @@ CivilopediaSubCategory CivilopediaSubCategory::byEra(const models::ruleset::tech
 }
 
 CivilopediaSubCategory CivilopediaSubCategory::byImprovementType(
-    const models::ruleset::TileImprovement& improvement) {
+    const models::ruleset::tile::TileImprovement& improvement) {
     if (improvement.isGreatImprovement()) return greatImprovements();
     if (gdx::str::startsWith(improvement.name, "Cancel ")) return actionImprovements();
     if (gdx::str::startsWith(improvement.name, "Remove ")) return actionImprovements();
@@ -153,7 +153,8 @@ CivilopediaSubCategory CivilopediaSubCategory::byImprovementType(
     return normalImprovements();
 }
 
-CivilopediaSubCategory CivilopediaSubCategory::byNationType(const models::ruleset::Nation& nation) {
+CivilopediaSubCategory CivilopediaSubCategory::byNationType(
+    const models::ruleset::nation::Nation& nation) {
     if (nation.isCityState()) return cityStates();
     if (nation.isBarbarian()) return other();
     return civilizations();
@@ -269,7 +270,7 @@ CivilopediaSubCategory CivilopediaSubCategory::byUnitTypes(
 
 CivilopediaSubCategory CivilopediaSubCategory::forUnitNameGroup(
     const models::ruleset::Ruleset& ruleset,
-    const models::ruleset::UnitNameGroup& group) {
+    const models::ruleset::unit::UnitNameGroup& group) {
     const auto units = group.getUnits(ruleset);
     if (units.empty() || units.front() == nullptr) return other();
     return byConstructionEra(ruleset, *units.front());

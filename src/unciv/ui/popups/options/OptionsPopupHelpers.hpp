@@ -283,18 +283,6 @@ public:
                      bool updateWorld = false,
                      std::function<void(bool)> action = nullptr) const;
 
-    /** Convenience overload binding directly to a `bool&` field. */
-    void addCheckbox(gdx::Table& table,
-                     const std::string& text,
-                     bool& settingsField,
-                     bool updateWorld,
-                     bool newRow,
-                     std::function<void(bool)> action = nullptr) const {
-        addCheckbox(table, text, MutableProperty<bool>(settingsField), updateWorld,
-                    std::move(action));
-        (void)newRow;
-    }
-
     /** Convenience overload binding directly to a `bool&` field (implicit new row). */
     void addCheckbox(gdx::Table& table,
                      const std::string& text,

@@ -9,21 +9,22 @@
 namespace unciv::models::ruleset {
 class Ruleset;
 class INonPerpetualConstruction;
-class Nation;
 class Policy;
-class TileImprovement;
-class UnitType;
-class UnitNameGroup;
 enum class BeliefType;
+namespace nation {
+class Nation;
+} // namespace nation
 namespace tile {
 enum class ResourceType;
 enum class TerrainType;
+class TileImprovement;
 } // namespace tile
 namespace tech {
 class Era;
 } // namespace tech
 namespace unit {
 enum class UnitMovementType;
+class UnitNameGroup;
 } // namespace unit
 } // namespace unciv::models::ruleset
 
@@ -102,10 +103,10 @@ struct CivilopediaSubCategory {
 
     /** Mirrors `fun byImprovementType(improvement: TileImprovement)`. */
     static CivilopediaSubCategory byImprovementType(
-        const models::ruleset::TileImprovement& improvement);
+        const models::ruleset::tile::TileImprovement& improvement);
 
     /** Mirrors `fun byNationType(nation: Nation): CivilopediaSubCategory`. */
-    static CivilopediaSubCategory byNationType(const models::ruleset::Nation& nation);
+    static CivilopediaSubCategory byNationType(const models::ruleset::nation::Nation& nation);
 
     /** Mirrors `fun byPolicyBranch(ruleset: Ruleset, policy: Policy)`. */
     static CivilopediaSubCategory byPolicyBranch(const models::ruleset::Ruleset& ruleset,
@@ -130,8 +131,9 @@ struct CivilopediaSubCategory {
                                               const std::vector<std::string>& unitTypes);
 
     /** Mirrors `fun forUnitNameGroup(ruleset: Ruleset, group: UnitNameGroup)`. */
-    static CivilopediaSubCategory forUnitNameGroup(const models::ruleset::Ruleset& ruleset,
-                                                   const models::ruleset::UnitNameGroup& group);
+    static CivilopediaSubCategory forUnitNameGroup(
+        const models::ruleset::Ruleset& ruleset,
+        const models::ruleset::unit::UnitNameGroup& group);
 };
 
 } // namespace unciv::ui::screens::civilopediascreen

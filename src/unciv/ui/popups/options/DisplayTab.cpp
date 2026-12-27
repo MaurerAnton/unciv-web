@@ -111,7 +111,8 @@ void DisplayTab::lateInitialize() {
 
     addNotificationScrollSelect();
     addCheckbox("Show minimap", settings.showMinimap, /*updateWorld=*/true);
-    addCheckbox("Show tutorials", settings.showTutorials, /*updateWorld=*/true, /*newRow=*/false,
+    addCheckbox("Show tutorials", static_cast<bool>(settings.showTutorials),
+                /*updateWorld=*/true, /*newRow=*/false,
                 [this](bool enabled) { settings.showTutorials = enabled; });
     addResetTutorials();
     addCheckbox("Show long-press indicators",
