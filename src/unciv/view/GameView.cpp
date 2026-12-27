@@ -65,7 +65,7 @@ ForeignCivView& GameView::getForeignCivView(logic::civilization::Civilization& c
     auto it = foreignCivViews_.find(std::addressof(civ));
     if (it == foreignCivViews_.end()) {
         auto created = std::make_unique<ForeignCivView>(
-            civ, viewer(), spectatorMode, const_cast<GameView*>(this));
+            civ, viewer(), spectatorMode, *const_cast<GameView*>(this));
         auto [insertedIt, inserted] =
             foreignCivViews_.emplace(std::addressof(civ), std::move(created));
         (void)inserted;

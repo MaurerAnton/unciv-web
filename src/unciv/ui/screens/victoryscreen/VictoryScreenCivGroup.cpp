@@ -5,6 +5,7 @@
 #include "unciv/models/translations/TranslationExtensions.hpp"
 #include "unciv/ui/components/extensions/Scene2dExtensions.hpp"
 #include "unciv/ui/images/ImageGetter.hpp"
+#include "unciv/ui/images/Portrait.hpp"
 #include "unciv/ui/screens/basescreen/BaseScreen.hpp"
 
 namespace unciv::ui::screens::victoryscreen {
