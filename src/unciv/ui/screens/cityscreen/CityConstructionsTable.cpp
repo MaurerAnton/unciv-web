@@ -683,7 +683,7 @@ std::shared_ptr<gdx::Table> CityConstructionsTable::getQueueEntry(
         }
         text += "\n" +
                 models::translations::tr(components::extensions::getConsumesAmountString(
-                    resourceName, amount, resource->isStockpiled));
+                    resourceName, amount, resource->isStockpiled()));
     }
 
     table->defaults().pad(2.0f).minWidth(40.0f);

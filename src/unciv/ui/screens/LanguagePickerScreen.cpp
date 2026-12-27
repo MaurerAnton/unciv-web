@@ -4,6 +4,7 @@
 #include "unciv/UncivGame.hpp"
 #include "unciv/models/metadata/GameSettings.hpp"
 #include "unciv/models/metadata/LocaleCode.hpp"
+#include "unciv/models/translations/TranslationExtensions.hpp"
 #include "unciv/models/translations/Translations.hpp"
 #include "unciv/ui/components/extensions/Scene2dExtensions.hpp"
 #include "unciv/ui/components/input/ActivationExtensions.hpp"

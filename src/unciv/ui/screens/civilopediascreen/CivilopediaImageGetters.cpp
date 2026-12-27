@@ -18,6 +18,7 @@
 #include "unciv/ui/components/tilegroups/TileSetStrings.hpp"
 #include "unciv/ui/components/widgets/IconCircleGroup.hpp"
 #include "unciv/ui/images/ImageGetter.hpp"
+#include "unciv/ui/images/Portrait.hpp"
 #include "unciv/ui/screens/civilopediascreen/CivilopediaCategories.hpp"
 #include "unciv/view/TileView.hpp"
 

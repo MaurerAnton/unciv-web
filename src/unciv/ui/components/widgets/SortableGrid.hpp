@@ -401,6 +401,7 @@ public:
 
     /** Finds the first cell in `details` containing an actor of type `T` matching `predicate`. */
     template <std::derived_from<gdx::Actor> T, typename Pred>
+        requires std::invocable<Pred&, T&>
     gdx::Cell* findCell(Pred&& predicate) const {
         for (const auto& cell : details->getCells()) {
             if (!cell || !cell->actor) continue;

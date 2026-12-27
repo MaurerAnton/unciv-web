@@ -281,10 +281,6 @@ std::optional<MapUnitView> CityView::getGarrison() const {
     return gameView().getMapUnitView(*garrison);
 }
 
-bool CityView::canBeDestroyed() const {
-    return city_->canBeDestroyed();
-}
-
 int CityView::getExpandRange() const {
     return city_->getExpandRange();
 }

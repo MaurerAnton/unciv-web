@@ -42,54 +42,14 @@ public:
     bool operator==(const Relation& other) const noexcept { return ordinal_ == other.ordinal_; }
     bool operator!=(const Relation& other) const noexcept { return ordinal_ != other.ordinal_; }
 
-    static const Relation& war() { return registry().war; }
-    static const Relation& defensivePact() { return registry().defensivePact; }
-
-    static const Relation& forLevel(logic::civilization::diplomacy::RelationshipLevel level) {
-        const auto idx = static_cast<std::size_t>(
-            logic::civilization::diplomacy::RelationshipLevelUtil::ordinal(level));
-        return *registry().relationshipLevels[idx];
-    }
-
-    static const std::vector<const Relation*>& entries() { return registry().entries; }
+    static const Relation& war();
+    static const Relation& defensivePact();
+    static const Relation& forLevel(logic::civilization::diplomacy::RelationshipLevel level);
+    static const std::vector<const Relation*>& entries();
 
 private:
-    struct Registry {
-        Relation war;
-        std::array<std::unique_ptr<Relation>,
-                   logic::civilization::diplomacy::RELATIONSHIP_LEVEL_COUNT>
-            relationshipLevels;
-        Relation defensivePact;
-        std::vector<const Relation*> entries;
-
-        Registry()
-            : war(0, "War", gdx::Color::RED, 100),
-              defensivePact(99, Constants::defensivePact, gdx::Color::PURPLE, 99) {
-            using logic::civilization::diplomacy::RelationshipLevel;
-            using logic::civilization::diplomacy::RelationshipLevelUtil;
-
-            entries.reserve(2 + logic::civilization::diplomacy::RELATIONSHIP_LEVEL_COUNT);
-            entries.push_back(&war);
-
-            const auto& levels = RelationshipLevelUtil::entries();
-            for (std::size_t i = 0; i < levels.size(); ++i) {
-                const RelationshipLevel level = levels[i];
-                relationshipLevels[i] = std::make_unique<Relation>(
-                    RelationshipLevelUtil::ordinal(level) + 1,
-                    RelationshipLevelUtil::name(level),
-                    RelationshipLevelUtil::color(level).cpy(),
-                    getZOrder(level));
-                entries.push_back(relationshipLevels[i].get());
-            }
-
-            entries.push_back(&defensivePact);
-        }
-    };
-
-    static const Registry& registry() {
-        static const Registry instance;
-        return instance;
-    }
+    struct Registry;
+    static const Registry& registry();
 
     static int getZOrder(logic::civilization::diplomacy::RelationshipLevel level) noexcept {
         using logic::civilization::diplomacy::RelationshipLevel;
@@ -111,6 +71,64 @@ private:
     gdx::Color color_ = gdx::Color::WHITE;
     int zOrder_ = 0;
 };
+
+struct GlobalPoliticsDiagramGroup::Relation::Registry {
+    Relation war;
+    std::array<std::unique_ptr<Relation>,
+               logic::civilization::diplomacy::RELATIONSHIP_LEVEL_COUNT>
+        relationshipLevels;
+    Relation defensivePact;
+    std::vector<const Relation*> entries;
+
+    Registry()
+        : war(0, "War", gdx::Color::RED, 100),
+          defensivePact(99, Constants::defensivePact, gdx::Color::PURPLE, 99) {
+        using logic::civilization::diplomacy::RelationshipLevel;
+        using logic::civilization::diplomacy::RelationshipLevelUtil;
+
+        entries.reserve(2 + logic::civilization::diplomacy::RELATIONSHIP_LEVEL_COUNT);
+        entries.push_back(&war);
+
+        const auto& levels = RelationshipLevelUtil::entries();
+        for (std::size_t i = 0; i < levels.size(); ++i) {
+            const RelationshipLevel level = levels[i];
+            relationshipLevels[i] = std::make_unique<Relation>(
+                RelationshipLevelUtil::ordinal(level) + 1,
+                RelationshipLevelUtil::name(level),
+                RelationshipLevelUtil::color(level).cpy(),
+                Relation::getZOrder(level));
+            entries.push_back(relationshipLevels[i].get());
+        }
+
+        entries.push_back(&defensivePact);
+    }
+};
+
+const GlobalPoliticsDiagramGroup::Relation::Registry&
+GlobalPoliticsDiagramGroup::Relation::registry() {
+    static const Registry instance;
+    return instance;
+}
+
+const GlobalPoliticsDiagramGroup::Relation& GlobalPoliticsDiagramGroup::Relation::war() {
+    return registry().war;
+}
+
+const GlobalPoliticsDiagramGroup::Relation& GlobalPoliticsDiagramGroup::Relation::defensivePact() {
+    return registry().defensivePact;
+}
+
+const GlobalPoliticsDiagramGroup::Relation& GlobalPoliticsDiagramGroup::Relation::forLevel(
+    logic::civilization::diplomacy::RelationshipLevel level) {
+    const auto idx = static_cast<std::size_t>(
+        logic::civilization::diplomacy::RelationshipLevelUtil::ordinal(level));
+    return *registry().relationshipLevels[idx];
+}
+
+const std::vector<const GlobalPoliticsDiagramGroup::Relation*>&
+GlobalPoliticsDiagramGroup::Relation::entries() {
+    return registry().entries;
+}
 
 // ============================================================================
 // GlobalPoliticsDiagramGroup::WidgetEntry

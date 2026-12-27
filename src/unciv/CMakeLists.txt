@@ -29,6 +29,11 @@ else()
     )
 endif()
 
+if(NOT EMSCRIPTEN)
+    find_package(Threads REQUIRED)
+    target_link_libraries(unciv_full_common INTERFACE Threads::Threads)
+endif()
+
 if(UNCIV_FULL_HEADLESS OR NOT USE_SDL2)
     target_compile_definitions(unciv_full_common INTERFACE UNCIV_HEADLESS=1)
 elseif(EMSCRIPTEN)

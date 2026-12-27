@@ -1274,7 +1274,7 @@ void CityScreen::render(float delta) {
         return;
     }
     if (fireworks_) {
-        fireworks_->render(*stage, delta);
+        fireworks_->render(stage.get(), delta);
     }
 }
 

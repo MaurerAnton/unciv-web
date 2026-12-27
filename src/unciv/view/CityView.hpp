@@ -137,7 +137,6 @@ public:
     std::optional<bool> getUnitShouldUseSavedPromotion(const std::string& baseUnit) const;
     std::optional<MapUnitView> getGarrison() const;
     using ForeignCityView::canBeDestroyed;
-    bool canBeDestroyed() const;
     int getExpandRange() const;
     std::optional<TileView> chooseNewTileToOwn() const;
     const models::ruleset::tile::TileImprovement* getImprovementToCreate(

@@ -690,6 +690,7 @@ public:
     void clear() { root_->clearChildren(); }
 
     void addActor(std::shared_ptr<Actor> actor) { root_->addActor(std::move(actor)); }
+    void addAction(std::shared_ptr<Action> action) { root_->addAction(std::move(action)); }
     std::shared_ptr<Group> getRoot() const { return root_; }
     std::shared_ptr<Viewport> getViewport() const { return viewport_; }
     std::shared_ptr<OrthographicCamera> getCamera() const { return viewport_->getCamera(); }

@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Check translation coverage, LOC parity, and English-only repo rules
         run: |
-          python3 tools/translation_audit.py
+          python3 tools/translation_audit.py --strict
           python3 - <<'PY'
           import glob, re, sys
           cyr = re.compile(r'[А-Яа-яЁё]')
@@ -146,4 +146,4 @@ jobs:
             -DUNCIV_FULL_ONLY=ON \
             -DUNCIV_FULL_HEADLESS=ON
       - name: Build full C++20 WASM
-        run: cmake --build build-full-wasm --parallel
+        run: cmake --build build-full-wasm --parallel -- -k 0
