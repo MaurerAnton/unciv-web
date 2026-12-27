@@ -29,6 +29,12 @@ CivView::CivView(logic::civilization::Civilization& civ,
                  GameView& gameView)
     : ForeignCivView(civ, viewer, false, gameView) {}
 
+CivView::CivView(logic::civilization::Civilization& civ,
+                 logic::civilization::Civilization* viewer,
+                 bool spectatorModeVal,
+                 GameView* gameView)
+    : ForeignCivView(civ, viewer, spectatorModeVal, gameView) {}
+
 std::vector<ForeignCityView> CivView::cities() const {
     std::vector<ForeignCityView> result;
     result.reserve(civ_->cities.size());

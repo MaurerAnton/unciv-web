@@ -15,31 +15,8 @@
 
 namespace unciv::ui::components::tilegroups::layers {
 
-/**
- * Edge transition image descriptor matching a tileset's `Edges/` directory entries.
- *
- * Mirrors `data class EdgeTileImage(val fileName: String, val originTileFilter: String,
- * val destinationTileFilter: String, val edgeType: NeighborDirection)` 1:1.
- */
-struct EdgeTileImage {
-    std::string fileName;
-    std::string originTileFilter;
-    std::string destinationTileFilter;
-    logic::map::NeighborDirection edgeType = logic::map::NeighborDirection::Bottom;
-
-    EdgeTileImage() = default;
-    EdgeTileImage(std::string fileNameVal,
-                  std::string originFilterVal,
-                  std::string destinationFilterVal,
-                  logic::map::NeighborDirection edgeTypeVal)
-        : fileName(std::move(fileNameVal)),
-          originTileFilter(std::move(originFilterVal)),
-          destinationTileFilter(std::move(destinationFilterVal)),
-          edgeType(edgeTypeVal) {}
-
-    bool operator==(const EdgeTileImage& other) const = default;
-    bool operator!=(const EdgeTileImage& other) const = default;
-};
+// `EdgeTileImage` is declared in `TileLayer.hpp` and defined exactly once in
+// `TileSetStrings.hpp` (both in this namespace); it is intentionally not redefined here.
 
 /**
  * Tile layer managing base terrain, natural wonders, terrain features, tileset edges,

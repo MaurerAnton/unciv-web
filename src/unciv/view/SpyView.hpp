@@ -55,12 +55,6 @@ public:
     bool tryMoveTo(const ForeignCityView& foreignCityView);
     bool tryMoveTo(const std::optional<ForeignCityView>& foreignCityView);
 
-    /**
-     * Registers `SpyView` factory callbacks into `GameView::RuntimeHooks`
-     * while preserving any callbacks already installed.
-     */
-    static void registerRuntimeHooks();
-
 private:
     models::Spy& requireSpy() const;
 

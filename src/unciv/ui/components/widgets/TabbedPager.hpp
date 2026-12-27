@@ -5,6 +5,7 @@
 #include "unciv/Constants.hpp"
 #include "unciv/ForwardDecls.hpp"
 #include "unciv/models/skins/SkinStrings.hpp"
+#include "unciv/ui/components/input/KeyCharAndCode.hpp"
 #include "unciv/ui/components/widgets/AutoScrollPane.hpp"
 #include "unciv/ui/components/widgets/KeyCapturingButton.hpp"
 
@@ -21,6 +22,14 @@
 namespace unciv::ui::components::widgets {
 
 /**
+ * Shortcut key type accepted by `TabbedPager::addPage`.
+ *
+ * Upstream Kotlin types this parameter as `KeyCharAndCode`, so the shared key value type is
+ * aliased here and exposed both as `KeySpec` (namespace scope) and as `TabbedPager::KeySpec`.
+ */
+using KeySpec = input::KeyCharAndCode;
+
+/**
  * Tabs widget where pages are switched by selecting scrollable header buttons,
  * preserving scroll positions per page, supporting optional horizontally-synced
  * fixed header content, dynamic page add/remove/replace, and password-gated secret pages.
@@ -29,6 +38,9 @@ namespace unciv::ui::components::widgets {
  */
 class TabbedPager : public gdx::Table {
 public:
+    /** Shortcut key type used by `addPage`, also reachable as `TabbedPager::KeySpec`. */
+    using KeySpec = ::unciv::ui::components::widgets::KeySpec;
+
     /**
      * Optional interface implemented by page content actors to receive activation/deactivation
      * notifications and provide optional horizontally-synced fixed content.
@@ -180,7 +192,7 @@ public:
                 int insertBefore = -1,
                 bool secret = false,
                 bool disabled = false,
-                KeySpec shortcutKey = KeySpec::unknown(),
+                KeySpec shortcutKey = KeySpec::UNKNOWN,
                 int scrollAlign = gdx::Align::top,
                 bool syncScroll = true);
 
@@ -230,7 +242,7 @@ private:
         std::shared_ptr<gdx::Actor> content;
         std::shared_ptr<gdx::Actor> fixedContent;
         bool disabled = false;
-        KeySpec shortcutKey = KeySpec::unknown();
+        KeySpec shortcutKey = KeySpec::UNKNOWN;
         int scrollAlign = gdx::Align::top;
         bool syncScroll = true;
         float fixedHeight = 0.0f;

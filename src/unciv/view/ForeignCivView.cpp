@@ -24,6 +24,13 @@ ForeignCivView::ForeignCivView(logic::civilization::Civilization& civ,
                                GameView& gameView)
     : ForeignCivView(civ, viewer, false, gameView) {}
 
+ForeignCivView::ForeignCivView(logic::civilization::Civilization& civ,
+                               logic::civilization::Civilization* viewer,
+                               bool spectatorModeVal,
+                               GameView* gameView)
+    : OwnedView<logic::civilization::Civilization>(&civ, viewer, spectatorModeVal, gameView),
+      civ_(&civ) {}
+
 logic::civilization::Civilization& ForeignCivView::owner() const {
     return *civ_;
 }

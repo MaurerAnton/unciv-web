@@ -58,6 +58,12 @@ ForeignCityView::ForeignCityView(logic::city::City& city,
                                  GameView& gameView)
     : ForeignCityView(city, viewer, false, gameView) {}
 
+ForeignCityView::ForeignCityView(logic::city::City& city,
+                                 logic::civilization::Civilization* viewer,
+                                 bool spectatorModeVal,
+                                 GameView* gameView)
+    : OwnedView<logic::city::City>(&city, viewer, spectatorModeVal, gameView), city_(&city) {}
+
 logic::civilization::Civilization& ForeignCityView::owner() const {
     if (city_->civ == nullptr) {
         throw std::logic_error("ForeignCityView: owning civilization is null");
@@ -299,8 +305,9 @@ const models::Religion* ForeignCityView::getReligion(
     return info->religions.getPtr(*religionName);
 }
 
-CityCombatantView ForeignCityView::asCombatant() const {
-    return CityCombatantView(*this, *city_, viewer(), spectatorMode, gameView());
+std::shared_ptr<CityCombatantView> ForeignCityView::asCombatant() const {
+    return std::make_shared<CityCombatantView>(
+        *this, *city_, viewer(), spectatorMode, gameView());
 }
 
 // Helpers built on top of the view API, mirroring ForeignCityView.kt 1:1.

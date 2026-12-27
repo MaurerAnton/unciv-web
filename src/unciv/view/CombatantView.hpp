@@ -113,13 +113,6 @@ public:
     int calculateDamageToAttacker(const CombatantView& defender,
                                   std::optional<float> randomnessFactor = std::nullopt) const;
 
-    /**
-     * Registers `ForeignMapUnitView::RuntimeHooks::createMapUnitCombatantView` and
-     * `ForeignCityView::RuntimeHooks::createCityCombatantView` while preserving any
-     * callbacks already installed.
-     */
-    static void registerRuntimeHooks();
-
 protected:
     CombatantView(std::shared_ptr<logic::battle::ICombatant> combatant,
                   logic::civilization::Civilization& viewer,

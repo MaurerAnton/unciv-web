@@ -58,6 +58,11 @@ public:
                     logic::civilization::Civilization& viewer,
                     GameView& gameView);
 
+    ForeignCityView(logic::city::City& city,
+                    logic::civilization::Civilization* viewer,
+                    bool spectatorModeVal,
+                    GameView* gameView);
+
     ForeignCityView(const ForeignCityView&) = default;
     ForeignCityView& operator=(const ForeignCityView&) = default;
     ForeignCityView(ForeignCityView&&) noexcept = default;
@@ -65,6 +70,10 @@ public:
     ~ForeignCityView() override = default;
 
     logic::civilization::Civilization& owner() const override;
+
+    /** Mirrors `View.unwrap()` for sibling views and UI adapters. */
+    logic::city::City& unwrap() const { return *city_; }
+    logic::city::City* unwrapPtr() const noexcept { return city_; }
 
     const std::string& name() const;
     const std::string& id() const;
@@ -156,7 +165,7 @@ public:
     const models::Religion* getReligion(const std::optional<std::string>& religionName) const;
 
     /** Wraps [city] as a [CityCombatantView] for battle purposes. */
-    CityCombatantView asCombatant() const;
+    std::shared_ptr<CityCombatantView> asCombatant() const;
 
 protected:
     logic::city::City* city_ = nullptr;

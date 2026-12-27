@@ -5,36 +5,18 @@
 #include "unciv/view/ForeignCityView.hpp"
 #include "unciv/view/GameView.hpp"
 
-#include <memory>
-#include <mutex>
+#include <optional>
 #include <stdexcept>
-#include <utility>
+#include <string>
 
 namespace unciv::view {
-
-namespace {
-
-void ensureSpyViewHooksRegisteredOnce() {
-    static std::once_flag onceFlag;
-    std::call_once(onceFlag, []() { SpyView::registerRuntimeHooks(); });
-}
-
-struct SpyViewAutoRegistrar {
-    SpyViewAutoRegistrar() { SpyView::registerRuntimeHooks(); }
-};
-
-[[maybe_unused]] const SpyViewAutoRegistrar kSpyViewAutoRegistrar{};
-
-} // namespace
 
 SpyView::SpyView(models::Spy& spy,
                  logic::civilization::Civilization& viewer,
                  bool isSpectatorMode,
                  GameView& gameViewRef)
     : OwnedView<models::Spy>(spy, viewer, isSpectatorMode, gameViewRef),
-      spy_(&spy) {
-    ensureSpyViewHooksRegisteredOnce();
-}
+      spy_(&spy) {}
 
 SpyView::SpyView(models::Spy& spy,
                  logic::civilization::Civilization& viewer,
@@ -46,9 +28,7 @@ SpyView::SpyView(models::Spy& spy,
                  bool isSpectatorMode,
                  GameView* gameViewPtr)
     : OwnedView<models::Spy>(&spy, viewer, isSpectatorMode, gameViewPtr),
-      spy_(&spy) {
-    ensureSpyViewHooksRegisteredOnce();
-}
+      spy_(&spy) {}
 
 models::Spy& SpyView::requireSpy() const {
     if (spy_ == nullptr) {
@@ -66,12 +46,10 @@ std::optional<ForeignCityView> SpyView::getCityViewOrNull() const {
     if (city == nullptr) {
         return std::nullopt;
     }
-    if (gameView != nullptr) {
-        if (const auto foreignCity = gameView->getForeignCityView(*city)) {
-            return *foreignCity;
-        }
+    if (GameView* gv = gameViewPtr(); gv != nullptr) {
+        return gv->getForeignCityView(*city);
     }
-    return ForeignCityView(city, viewerPtr(), spectatorMode, gameView);
+    return ForeignCityView(*city, viewerPtr(), spectatorMode, nullptr);
 }
 
 const std::string& SpyView::name() const noexcept {
@@ -84,14 +62,12 @@ int SpyView::getEffectiveRank() const {
 }
 
 bool SpyView::canMoveTo(const ForeignCityView& foreignCityView) const {
-    return requireSpy().canMoveTo(foreignCityView.unwrap());
+    return requireSpy().canMoveTo(unwrapView(foreignCityView));
 }
 
 bool SpyView::tryMoveTo(const ForeignCityView* foreignCityView) {
     logic::city::City* targetCity =
-        foreignCityView != nullptr
-            ? const_cast<logic::city::City*>(foreignCityView->unwrapPtr())
-            : nullptr;
+        foreignCityView != nullptr ? unwrapViewPtr(foreignCityView) : nullptr;
     requireSpy().moveTo(targetCity);
     return true;
 }
@@ -102,19 +78,6 @@ bool SpyView::tryMoveTo(const ForeignCityView& foreignCityView) {
 
 bool SpyView::tryMoveTo(const std::optional<ForeignCityView>& foreignCityView) {
     return tryMoveTo(foreignCityView.has_value() ? &(*foreignCityView) : nullptr);
-}
-
-void SpyView::registerRuntimeHooks() {
-    auto hooks = GameView::getRuntimeHooks();
-    if (!hooks.createSpyView) {
-        hooks.createSpyView = [](models::Spy& spy,
-                                 logic::civilization::Civilization& viewer,
-                                 bool spectatorMode,
-                                 GameView& gameView) -> std::shared_ptr<SpyView> {
-            return std::make_shared<SpyView>(spy, viewer, spectatorMode, gameView);
-        };
-        GameView::setRuntimeHooks(std::move(hooks));
-    }
 }
 
 } // namespace unciv::view

@@ -13,7 +13,6 @@
 #include "unciv/view/View.hpp"
 
 #include <cstddef>
-#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -47,25 +46,8 @@ class TileView : public View<logic::map::tile::Tile>,
                  public logic::map::tile::TileInterface<TileView> {
 public:
     /**
-     * Optional runtime callbacks for converting `CityCombatantView` / `MapUnitCombatantView`
-     * to `CombatantView` without requiring `CombatantView.hpp` before it is linked.
-     */
-    struct RuntimeHooks {
-        std::function<std::shared_ptr<CombatantView>(const std::shared_ptr<CityCombatantView>&)>
-            cityCombatantToCombatantView;
-        std::function<std::shared_ptr<CombatantView>(const std::shared_ptr<MapUnitCombatantView>&)>
-            unitCombatantToCombatantView;
-    };
-
-    static void setRuntimeHooks(RuntimeHooks hooks);
-    static RuntimeHooks getRuntimeHooks();
-    static void resetRuntimeHooks();
-
-    /**
-     * Registers `TileView` unwrapping callbacks across automation and sibling view hook
-     * registries (`Automation`, `ThreatManager`, `CivView`, `CityView`, `CityConstructionsView`,
-     * `ForeignCityView`, `ForeignMapUnitView`, `MapUnitView`) while preserving any hooks
-     * already installed.
+     * Registers `TileView` unwrapping callbacks into the `Automation` and `ThreatManager`
+     * runtime hook registries while preserving any callbacks already installed.
      */
     static void registerRuntimeHooks();
 
@@ -84,6 +66,10 @@ public:
     TileView(TileView&&) noexcept = default;
     TileView& operator=(TileView&&) noexcept = default;
     ~TileView() override = default;
+
+    /** Exposes the wrapped [logic::map::tile::Tile] to sibling views and UI adapters. */
+    logic::map::tile::Tile& unwrap() const { return wrapped(); }
+    logic::map::tile::Tile* unwrapPtr() const noexcept { return wrappedPtr(); }
 
     // Navigation
     CivView* getCivView() const;

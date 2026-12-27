@@ -37,6 +37,11 @@ public:
                    logic::civilization::Civilization& viewer,
                    GameView& gameView);
 
+    ForeignCivView(logic::civilization::Civilization& civ,
+                   logic::civilization::Civilization* viewer,
+                   bool spectatorModeVal,
+                   GameView* gameView);
+
     ForeignCivView(const ForeignCivView&) = default;
     ForeignCivView& operator=(const ForeignCivView&) = default;
     ForeignCivView(ForeignCivView&&) noexcept = default;
@@ -44,6 +49,10 @@ public:
     ~ForeignCivView() override = default;
 
     logic::civilization::Civilization& owner() const override;
+
+    /** Mirrors `View.unwrap()` for sibling views and UI adapters. */
+    logic::civilization::Civilization& unwrap() const { return *civ_; }
+    logic::civilization::Civilization* unwrapPtr() const noexcept { return civ_; }
 
     const std::string& civName() const;
     const std::string& civID() const;

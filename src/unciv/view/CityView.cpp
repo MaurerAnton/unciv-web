@@ -28,6 +28,12 @@ CityView::CityView(logic::city::City& city,
                    GameView& gameView)
     : ForeignCityView(city, viewer, false, gameView) {}
 
+CityView::CityView(logic::city::City& city,
+                   logic::civilization::Civilization* viewer,
+                   bool spectatorModeVal,
+                   GameView* gameView)
+    : ForeignCityView(city, viewer, spectatorModeVal, gameView) {}
+
 CivView& CityView::viewingCiv() const {
     return gameView().civView;
 }

@@ -96,7 +96,9 @@ gdx::Cell& ScalingTableWrapper::add(std::shared_ptr<gdx::Actor> actor) {
 }
 
 gdx::Cell& ScalingTableWrapper::add() {
-    return innerTable_->add(nullptr);
+    // An explicit empty actor disambiguates `Table::add(shared_ptr<Actor>)` from
+    // `Table::add(const std::string&)`, both of which accept `nullptr`.
+    return innerTable_->add(std::shared_ptr<gdx::Actor>{});
 }
 
 gdx::Table& ScalingTableWrapper::row() {

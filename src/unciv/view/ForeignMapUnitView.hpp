@@ -8,7 +8,6 @@
 #include "unciv/models/ruleset/unit/BaseUnit.hpp"
 
 #include <cstddef>
-#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -30,46 +29,6 @@ class TileView;
  */
 class ForeignMapUnitView {
 public:
-    /**
-     * Runtime callbacks decoupling `ForeignMapUnitView` from sibling view classes
-     * (`GameView`, `TileView`, `MapUnitCombatantView`, `ForeignCivView`, `MapUnitView`)
-     * so headers stay acyclic and compile standalone across parallel translation batches.
-     */
-    struct RuntimeHooks {
-        /** Mirrors `gameView.getForeignCivView(civ)`. */
-        std::function<ForeignCivView(
-            GameView* gameView,
-            logic::civilization::Civilization& civ,
-            logic::civilization::Civilization* viewer,
-            bool spectatorMode)>
-            getForeignCivView;
-
-        /** Mirrors `gameView.getMapUnitView(unit)`. */
-        std::function<MapUnitView(
-            GameView* gameView,
-            logic::map::mapunit::MapUnit& unit,
-            logic::civilization::Civilization* viewer,
-            bool spectatorMode)>
-            getMapUnitView;
-
-        /** Mirrors `gameView.tileMapView.getTile(tile)`. */
-        std::function<std::shared_ptr<TileView>(
-            GameView* gameView,
-            logic::map::tile::Tile& tile,
-            logic::civilization::Civilization* viewer,
-            bool spectatorMode)>
-            getTileView;
-
-        /** Mirrors `MapUnitCombatantView(foreignUnitView, unit, viewer, spectatorMode, gameView)`. */
-        std::function<std::shared_ptr<MapUnitCombatantView>(
-            const ForeignMapUnitView& unitView,
-            logic::map::mapunit::MapUnit& unit,
-            logic::civilization::Civilization* viewer,
-            bool spectatorMode,
-            GameView* gameView)>
-            createMapUnitCombatantView;
-    };
-
     ForeignMapUnitView(logic::map::mapunit::MapUnit& unit,
                        logic::civilization::Civilization& viewer,
                        bool spectatorMode = false,
@@ -212,12 +171,6 @@ public:
     bool isCivilian() const;
     bool isMilitary() const;
     bool hasMovement() const;
-
-    // --- Runtime hook management ---
-
-    static void setRuntimeHooks(RuntimeHooks hooks);
-    static RuntimeHooks getRuntimeHooks();
-    static void resetRuntimeHooks();
 
 protected:
     logic::map::mapunit::MapUnit& requireUnit() const;

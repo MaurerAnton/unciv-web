@@ -3,6 +3,7 @@
 #include "gdx/KotlinCompat.hpp"
 #include "unciv/UncivGame.hpp"
 #include "unciv/models/ruleset/tile/TerrainType.hpp"
+#include "unciv/ui/components/tilegroups/TileSetStrings.hpp"
 #include "unciv/ui/components/tilegroups/layers/TileMapLayer.hpp"
 
 #include <algorithm>

@@ -346,7 +346,9 @@ std::shared_ptr<gdx::Button> TabbedPager::buildHeaderButton(const std::string& c
         gdx::Cell& iconCell = button->add(std::move(icon));
         iconCell.size(resolvedSize).padRight(headerPadding * 0.5f);
     } else {
-        button->add(nullptr).padRight(static_cast<float>(fontSize) * 0.5f);
+        // An explicit empty actor disambiguates `Table::add(shared_ptr<Actor>)` from
+        // `Table::add(const std::string&)`, both of which accept `nullptr`.
+        button->add(std::shared_ptr<gdx::Actor>{}).padRight(static_cast<float>(fontSize) * 0.5f);
     }
 
     gdx::Label::LabelStyle ls;
@@ -423,7 +425,7 @@ TabbedPager::TabbedPager(float minimumWidth,
     removePage(addPage("Dummy"));
 
     add(headerScroll).growX().minHeight(headerHeight_);
-    headerDecorationRightCell_ = &add(nullptr).pad(0.0f);
+    headerDecorationRightCell_ = &add(std::shared_ptr<gdx::Actor>{}).pad(0.0f);
     row();
 
     if (separatorColor != gdx::Color::CLEAR) {
@@ -730,7 +732,7 @@ int TabbedPager::addPage(const std::string& caption,
         page->button->addListener(std::make_shared<gdx::ClickListener>(
             [this, rawPage]() { selectPageByState(rawPage); }));
     }
-    if (hooks.bindShortcutAndTooltip && shortcutKey != KeySpec::unknown()) {
+    if (hooks.bindShortcutAndTooltip && shortcutKey != KeySpec::UNKNOWN) {
         hooks.bindShortcutAndTooltip(*page->button, shortcutKey, iconSize > 0.0f ? iconSize : 18.0f);
     }
 
@@ -894,9 +896,9 @@ int TabbedPager::addAndShowPage(std::shared_ptr<PageState> page, int insertBefor
 gdx::Cell& TabbedPager::insertHeaderCellAt(int insertBefore) {
     const int count = static_cast<int>(header_->getCells().size());
     if (insertBefore < 0 || insertBefore >= count) {
-        return header_->add(nullptr);
+        return header_->add(std::shared_ptr<gdx::Actor>{});
     }
-    header_->add(nullptr);
+    header_->add(std::shared_ptr<gdx::Actor>{});
     const auto& cells = header_->getCells();
     for (int i = static_cast<int>(cells.size()) - 1; i > insertBefore; --i) {
         auto movedActor = cells[static_cast<std::size_t>(i - 1)]->actor;

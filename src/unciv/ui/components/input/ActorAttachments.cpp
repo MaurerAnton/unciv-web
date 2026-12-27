@@ -79,7 +79,9 @@ void ActorAttachments::registerScreenReaderBridge() {
             if (actor == nullptr) {
                 return false;
             }
-            return activate(*actor, ActivationTypes::Tap);
+            // Fully qualified: unqualified lookup would find the non-static member
+            // ActorAttachments::activate(ActivationTypes) instead of the free function.
+            return ::unciv::ui::components::input::activate(*actor, ActivationTypes::Tap);
         });
 }
 

@@ -19,7 +19,6 @@
 #include "unciv/view/ForeignMapUnitView.hpp"
 
 #include <concepts>
-#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -89,66 +88,6 @@ void from_json(const nlohmann::json& j, UnitActionView& action);
  */
 class MapUnitView : public ForeignMapUnitView {
 public:
-    /**
-     * Runtime callbacks decoupling `MapUnitView` from sibling view classes
-     * (`GameView`, `TileView`, `AttackableTileView`, `CivView`) so headers remain acyclic
-     * and compile standalone across parallel translation batches.
-     */
-    struct RuntimeHooks {
-        /** Mirrors `gameView.getCivView(civ)`. */
-        std::function<CivView(
-            GameView* gameView,
-            logic::civilization::Civilization& civ,
-            logic::civilization::Civilization* viewer,
-            bool spectatorMode)>
-            getCivView;
-
-        /** Mirrors `gameView.getMapUnitView(unit)`. */
-        std::function<MapUnitView(
-            GameView* gameView,
-            logic::map::mapunit::MapUnit& unit,
-            logic::civilization::Civilization* viewer,
-            bool spectatorMode)>
-            getMapUnitView;
-
-        /** Mirrors `gameView.tileMapView.getTile(tile)`. */
-        std::function<std::shared_ptr<TileView>(
-            GameView* gameView,
-            logic::map::tile::Tile& tile,
-            logic::civilization::Civilization* viewer,
-            bool spectatorMode)>
-            getTileView;
-
-        /** Mirrors `tileView.unwrap()`. */
-        std::function<logic::map::tile::Tile*(const TileView& tileView)> unwrapTileView;
-
-        /** Mirrors `tileView.position()`. */
-        std::function<logic::map::HexCoord(const TileView& tileView)> getTileViewPosition;
-
-        /** Mirrors `tileView.improvementInProgress`. */
-        std::function<std::optional<std::string>(const TileView& tileView)>
-            getTileViewImprovementInProgress;
-
-        /** Mirrors `tileView.getRuleset()`. */
-        std::function<const models::ruleset::Ruleset*(const TileView& tileView)> getTileViewRuleset;
-
-        /** Mirrors `AttackableTileView(attackableTile, viewer, spectatorMode, gameView)`. */
-        std::function<std::shared_ptr<AttackableTileView>(
-            const logic::battle::AttackableTile& attackableTile,
-            logic::civilization::Civilization* viewer,
-            bool spectatorMode,
-            GameView* gameView)>
-            createAttackableTileView;
-
-        /** Mirrors `attackableTileView.unwrap()`. */
-        std::function<const logic::battle::AttackableTile*(
-            const AttackableTileView& attackableTileView)>
-            unwrapAttackableTileView;
-
-        /** Mirrors `gameView.getTurn()`. */
-        std::function<int(GameView* gameView)> getGameViewTurn;
-    };
-
     MapUnitView(logic::map::mapunit::MapUnit& unit,
                 logic::civilization::Civilization& viewer,
                 bool spectatorMode = false,
@@ -430,14 +369,10 @@ public:
     // --- Runtime hook management ---
 
     /**
-     * Registers `MapUnitView` unwrapping callbacks into `ThreatManager` and `NextTurnAutomation`
-     * runtime hooks (and calls `CivView::registerRuntimeHooks()`) while preserving any hooks
-     * already installed.
+     * Registers `MapUnitView` unwrapping callbacks into the `ThreatManager` and
+     * `NextTurnAutomation` runtime hook registries, preserving any hooks already installed.
      */
     static void registerRuntimeHooks();
-    static void setRuntimeHooks(RuntimeHooks hooks);
-    static RuntimeHooks getRuntimeHooks();
-    static void resetRuntimeHooks();
 };
 
 // Helpers built on top of the view API, rather than being part of it.

@@ -41,12 +41,6 @@ public:
 
     bool operator==(const PopupAlertView& other) const = default;
     bool operator!=(const PopupAlertView& other) const = default;
-
-    /**
-     * Registers `PopupAlertView` factory callbacks into `CivView::RuntimeHooks`
-     * while preserving any callbacks already installed.
-     */
-    static void registerRuntimeHooks();
 };
 
 } // namespace unciv::view

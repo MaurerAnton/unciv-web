@@ -111,9 +111,11 @@ UnitIconViewData UnitIconViewData::fromMapUnit(const logic::map::mapunit::MapUni
             data.improvementInProgress = tile.getImprovementInProgress();
             if (data.improvementInProgress.has_value()) {
                 if (const auto* ruleset = unit.getRulesetOrNull()) {
+                    // `tileImprovements` stores values (not pointers), so look the entry up and
+                    // use it directly - there is no null state to test for.
                     const auto it = ruleset->tileImprovements.find(*data.improvementInProgress);
-                    if (it != ruleset->tileImprovements.end() && it->second != nullptr) {
-                        data.canBuildCurrentImprovement = unit.canBuildImprovement(*it->second);
+                    if (it != ruleset->tileImprovements.end()) {
+                        data.canBuildCurrentImprovement = unit.canBuildImprovement(it->second);
                     }
                 }
             }

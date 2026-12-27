@@ -43,6 +43,11 @@ COMMON_RULES = """MANDATORY RULES:
    - avoid identifiers that are macros on Windows (`ERROR`, `DELETE`, `TRANSPARENT`,
      `OPAQUE`, `IGNORE`, `IN`, `OUT`, `NEAR`, `FAR`, `min`, `max`);
    - never compare a value type against `nullptr`, and never use `.` on a pointer;
+   - never pass `nullptr` to `gdx::Table::add(...)` (ambiguous overload); call `add()`
+     with zero arguments or `add(std::shared_ptr<gdx::Actor>{})`;
+   - never use a default-initialized nested struct (`Style{}`) as a default parameter on a
+     constructor inside its enclosing class (GCC/Clang reject it); define the struct
+     outside the class and alias `using Style = FooStyle;` inside, or provide an overload;
    - disambiguate overloaded functions at the call site rather than deleting overloads.
 8. Available runtime (`src/gdx/`): `KotlinCompat.hpp` (OrderedMap, OrderedSet, Random,
    str::*), `Math.hpp` (Vector2, Vector3, Rectangle, MathUtils, Interpolation),
@@ -153,13 +158,23 @@ PROMPT_TAIL_TEXT = (
 )
 
 
+def matches_package(pkg, specs):
+    for p in specs:
+        if p.startswith("="):
+            if pkg == p[1:]:
+                return True
+        elif pkg == p or pkg.startswith(p + "/") or pkg.startswith(p):
+            return True
+    return False
+
+
 def load_pending(package_prefixes):
     with open(os.path.join(REPO, "tools/upstream_manifest.json"), encoding="utf-8") as f:
         manifest = json.load(f)
 
     pending = []
     for e in manifest["entries"]:
-        if package_prefixes and not any(e["package"].startswith(p) for p in package_prefixes):
+        if package_prefixes and not matches_package(e["package"], package_prefixes):
             continue
         if os.path.isfile(os.path.join(REPO, e["cpp_header"])) or \
            os.path.isfile(os.path.join(REPO, e["cpp_source"])):
@@ -210,7 +225,16 @@ def batch_notes(pkg):
                      "`src/unciv/ui/components/**` widgets when they exist.",
         "ui/screens": "Screens are `gdx::Screen` implementations driven by `gdx::Gdx`; the "
                       "whole engine (`src/unciv/logic/**`, `src/unciv/models/**`, "
-                      "`src/unciv/view/**`) is available.",
+                      "`src/unciv/view/**`) and `src/unciv/ui/popups/**` + "
+                      "`src/unciv/ui/screens/basescreen/**` are available.",
+        "(root)": "Desktop launcher files (`desktop/src/com/unciv/app/desktop/*.kt` -> "
+                  "`src/desktop/*.hpp/.cpp`, namespace `unciv::app::desktop`). Note that "
+                  "`src/unciv/CMakeLists.txt` compiles ALL `src/desktop/*.cpp` into a single "
+                  "`unciv_desktop` executable target, so ONLY `DesktopLauncher.cpp` may define "
+                  "`int main(int argc, char* argv[])` (dispatching `--console` / simulation "
+                  "mode to `ConsoleLauncher::run(...)`, and `DiscordUpdater`/`DesktopDisplay` "
+                  "etc. as classes/functions without duplicate `main`). Guard platform-specific "
+                  "headers cleanly for Linux, macOS, Windows MSVC, and Emscripten.",
     }
     for key, value in notes.items():
         if pkg == key or pkg.startswith(key + "/"):

@@ -25,7 +25,7 @@ GameView::GameView(logic::GameInfo& gameInfo,
                    logic::civilization::Civilization& viewerRef,
                    bool isSpectatorMode)
     : View<logic::GameInfo>(gameInfo, std::addressof(viewerRef), isSpectatorMode),
-      civView(viewerRef, viewerRef, isSpectatorMode, this),
+      civView(viewerRef, viewerRef, isSpectatorMode, *this),
       tileMapView(gameInfo.tileMap, std::addressof(viewerRef), isSpectatorMode, this),
       mapVisualization_(gameInfo, viewerRef) {}
 
@@ -41,15 +41,15 @@ logic::civilization::Civilization& GameView::viewer() const {
 // --- Navigation ---
 
 CivView GameView::getCivView(logic::civilization::Civilization& civ) const {
-    return CivView(civ, viewer(), spectatorMode, const_cast<GameView*>(this));
+    return CivView(civ, viewer(), spectatorMode, *const_cast<GameView*>(this));
 }
 
 CityView GameView::getCityView(logic::city::City& city) const {
-    return CityView(city, viewer(), spectatorMode, const_cast<GameView*>(this));
+    return CityView(city, viewer(), spectatorMode, *const_cast<GameView*>(this));
 }
 
 ForeignCityView GameView::getForeignCityView(logic::city::City& city) const {
-    return ForeignCityView(city, viewer(), spectatorMode, const_cast<GameView*>(this));
+    return ForeignCityView(city, viewer(), spectatorMode, *const_cast<GameView*>(this));
 }
 
 ForeignMapUnitView GameView::getForeignMapUnitView(logic::map::mapunit::MapUnit& unit) const {

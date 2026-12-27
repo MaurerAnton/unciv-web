@@ -73,12 +73,6 @@ public:
      */
     std::shared_ptr<CombatantView> getCombatant() const;
 
-    /**
-     * Registers `AttackableTileView` factory/unwrapping callbacks into `MapUnitView::RuntimeHooks`
-     * and `CityView::RuntimeHooks` while preserving any callbacks already installed.
-     */
-    static void registerRuntimeHooks();
-
 private:
     const logic::battle::AttackableTile& requireAttackableTile() const;
 

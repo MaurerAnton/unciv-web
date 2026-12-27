@@ -10,26 +10,10 @@
 #include "unciv/view/TileView.hpp"
 
 #include <memory>
-#include <mutex>
 #include <stdexcept>
 #include <utility>
 
 namespace unciv::view {
-
-namespace {
-
-void ensureCombatantViewHooksRegisteredOnce() {
-    static std::once_flag onceFlag;
-    std::call_once(onceFlag, []() { CombatantView::registerRuntimeHooks(); });
-}
-
-struct CombatantViewAutoRegistrar {
-    CombatantViewAutoRegistrar() { CombatantView::registerRuntimeHooks(); }
-};
-
-[[maybe_unused]] const CombatantViewAutoRegistrar kCombatantViewAutoRegistrar{};
-
-} // namespace
 
 // ============================================================================
 // CombatantView
@@ -41,9 +25,7 @@ CombatantView::CombatantView(std::shared_ptr<logic::battle::ICombatant> combatan
                              GameView& gameViewRef)
     : GameBasedView<logic::battle::ICombatant>(
           combatant.get(), std::addressof(viewer), isSpectatorMode, std::addressof(gameViewRef)),
-      ownedCombatant_(std::move(combatant)) {
-    ensureCombatantViewHooksRegisteredOnce();
-}
+      ownedCombatant_(std::move(combatant)) {}
 
 CombatantView::CombatantView(std::shared_ptr<logic::battle::ICombatant> combatant,
                              logic::civilization::Civilization* viewer,
@@ -51,9 +33,7 @@ CombatantView::CombatantView(std::shared_ptr<logic::battle::ICombatant> combatan
                              GameView* gameViewPtr)
     : GameBasedView<logic::battle::ICombatant>(
           combatant.get(), viewer, isSpectatorMode, gameViewPtr),
-      ownedCombatant_(std::move(combatant)) {
-    ensureCombatantViewHooksRegisteredOnce();
-}
+      ownedCombatant_(std::move(combatant)) {}
 
 logic::battle::ICombatant& CombatantView::requireCombatant() const {
     if (wrapped_ == nullptr) {
@@ -72,12 +52,10 @@ const logic::battle::ICombatant& CombatantView::unwrap() const {
 
 ForeignCivView CombatantView::getCivInfo() const {
     logic::civilization::Civilization& civ = requireCombatant().getCivInfo();
-    if (gameView != nullptr) {
-        if (const auto foreignView = gameView->getForeignCivView(civ)) {
-            return *foreignView;
-        }
+    if (GameView* gv = gameViewPtr(); gv != nullptr) {
+        return gv->getForeignCivView(civ);
     }
-    return ForeignCivView(&civ, viewerPtr(), spectatorMode, gameView);
+    return ForeignCivView(civ, viewerPtr(), spectatorMode, nullptr);
 }
 
 TileView& CombatantView::getTile() const {
@@ -203,38 +181,7 @@ int CombatantView::calculateDamageToAttacker(const CombatantView& defender,
     return calculateDamageToAttacker(defender, defender.getTile(), randomnessFactor);
 }
 
-void CombatantView::registerRuntimeHooks() {
-    {
-        auto hooks = ForeignMapUnitView::getRuntimeHooks();
-        if (!hooks.createMapUnitCombatantView) {
-            hooks.createMapUnitCombatantView =
-                [](const ForeignMapUnitView& unitView,
-                   logic::map::mapunit::MapUnit& unit,
-                   logic::civilization::Civilization* viewer,
-                   bool spectatorMode,
-                   GameView* gameView) -> std::shared_ptr<MapUnitCombatantView> {
-                return std::make_shared<MapUnitCombatantView>(
-                    unitView, unit, viewer, spectatorMode, gameView);
-            };
-            ForeignMapUnitView::setRuntimeHooks(std::move(hooks));
-        }
-    }
-    {
-        auto hooks = ForeignCityView::getRuntimeHooks();
-        if (!hooks.createCityCombatantView) {
-            hooks.createCityCombatantView =
-                [](const ForeignCityView& cityView,
-                   logic::city::City& city,
-                   logic::civilization::Civilization* viewer,
-                   bool spectatorMode,
-                   GameView* gameView) -> std::shared_ptr<CityCombatantView> {
-                return std::make_shared<CityCombatantView>(
-                    cityView, city, viewer, spectatorMode, gameView);
-            };
-            ForeignCityView::setRuntimeHooks(std::move(hooks));
-        }
-    }
-}
+
 
 // ============================================================================
 // MapUnitCombatantView
@@ -323,7 +270,7 @@ CityCombatantView::CityCombatantView(ForeignCityView cityView,
 AttackableTileView CityCombatantView::buildBombardAttackableTile(
     const TileView& toTile,
     const CombatantView& defender) const {
-    logic::map::tile::Tile& centerTile = cityView_.unwrap().getCenterTile();
+    logic::map::tile::Tile& centerTile = unwrapView(cityView_).getCenterTile();
     logic::map::tile::Tile& targetTile = View<logic::battle::ICombatant>::unwrap(toTile);
     std::shared_ptr<logic::battle::ICombatant> defenderCombatant = defender.unwrapShared();
     if (!defenderCombatant) {
@@ -334,7 +281,7 @@ AttackableTileView CityCombatantView::buildBombardAttackableTile(
     logic::battle::AttackableTile rawAttackable(
         centerTile, targetTile, 0.0f, std::move(defenderCombatant));
     return AttackableTileView(
-        std::move(rawAttackable), viewerPtr(), spectatorMode, gameView);
+        std::move(rawAttackable), viewerPtr(), spectatorMode, gameViewPtr());
 }
 
 } // namespace unciv::view

@@ -1,30 +1,10 @@
 #include "unciv/view/DiplomacyManagerView.hpp"
 
 #include "unciv/logic/civilization/Civilization.hpp"
-#include "unciv/view/ForeignCivView.hpp"
-#include "unciv/view/GameView.hpp"
 
-#include <memory>
-#include <mutex>
 #include <stdexcept>
-#include <utility>
 
 namespace unciv::view {
-
-namespace {
-
-void ensureDiplomacyManagerViewHooksRegisteredOnce() {
-    static std::once_flag onceFlag;
-    std::call_once(onceFlag, []() { DiplomacyManagerView::registerRuntimeHooks(); });
-}
-
-struct DiplomacyManagerViewAutoRegistrar {
-    DiplomacyManagerViewAutoRegistrar() { DiplomacyManagerView::registerRuntimeHooks(); }
-};
-
-[[maybe_unused]] const DiplomacyManagerViewAutoRegistrar kDiplomacyManagerViewAutoRegistrar{};
-
-} // namespace
 
 DiplomacyManagerView::DiplomacyManagerView(
     logic::civilization::diplomacy::DiplomacyManager& diplomacyManager,
@@ -33,9 +13,7 @@ DiplomacyManagerView::DiplomacyManagerView(
     GameView& gameViewRef)
     : GameBasedView<logic::civilization::diplomacy::DiplomacyManager>(
           diplomacyManager, viewer, isSpectatorMode, gameViewRef),
-      diplomacyManager_(&diplomacyManager) {
-    ensureDiplomacyManagerViewHooksRegisteredOnce();
-}
+      diplomacyManager_(&diplomacyManager) {}
 
 DiplomacyManagerView::DiplomacyManagerView(
     logic::civilization::diplomacy::DiplomacyManager& diplomacyManager,
@@ -50,9 +28,7 @@ DiplomacyManagerView::DiplomacyManagerView(
     GameView* gameViewPtr)
     : GameBasedView<logic::civilization::diplomacy::DiplomacyManager>(
           &diplomacyManager, viewer, isSpectatorMode, gameViewPtr),
-      diplomacyManager_(&diplomacyManager) {
-    ensureDiplomacyManagerViewHooksRegisteredOnce();
-}
+      diplomacyManager_(&diplomacyManager) {}
 
 bool DiplomacyManagerView::canDeclareWar() const {
     if (diplomacyManager_ == nullptr) {
@@ -110,40 +86,6 @@ float DiplomacyManagerView::getInfluence() const {
         throw std::logic_error("DiplomacyManagerView wraps a null DiplomacyManager");
     }
     return diplomacyManager_->getInfluence();
-}
-
-void DiplomacyManagerView::registerRuntimeHooks() {
-    {
-        auto hooks = GameView::getRuntimeHooks();
-        if (!hooks.createDiplomacyManagerView) {
-            hooks.createDiplomacyManagerView =
-                [](logic::civilization::diplomacy::DiplomacyManager& diplo,
-                   logic::civilization::Civilization& viewer,
-                   bool spectatorMode,
-                   GameView& gameView) -> std::shared_ptr<DiplomacyManagerView> {
-                return std::make_shared<DiplomacyManagerView>(
-                    diplo, viewer, spectatorMode, gameView);
-            };
-            GameView::setRuntimeHooks(std::move(hooks));
-        }
-    }
-    {
-        auto hooks = ForeignCivView::getRuntimeHooks();
-        if (!hooks.getDiplomacyManagerView) {
-            hooks.getDiplomacyManagerView =
-                [](GameView* gameView,
-                   logic::civilization::diplomacy::DiplomacyManager& diplo,
-                   logic::civilization::Civilization* viewer,
-                   bool spectatorMode) -> std::shared_ptr<DiplomacyManagerView> {
-                if (gameView != nullptr) {
-                    return gameView->getDiplomacyManagerView(diplo);
-                }
-                return std::make_shared<DiplomacyManagerView>(
-                    diplo, viewer, spectatorMode, gameView);
-            };
-            ForeignCivView::setRuntimeHooks(std::move(hooks));
-        }
-    }
 }
 
 } // namespace unciv::view

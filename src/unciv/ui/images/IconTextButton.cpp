@@ -108,7 +108,10 @@ IconTextButton::IconTextButton(const std::string& text,
         icon->setOrigin(gdx::Align::center);
         iconCell = &add(icon).size(size).padRight(size / 3.0f);
     } else {
-        iconCell = &add(nullptr).padRight(static_cast<float>(fontSize) / 2.0f);
+        // An explicit empty actor disambiguates `Table::add(shared_ptr<Actor>)` from
+        // `Table::add(const std::string&)` (both accept `nullptr`).
+        iconCell = &add(std::shared_ptr<gdx::Actor>{})
+                        .padRight(static_cast<float>(fontSize) / 2.0f);
     }
 
     labelCell = &add(label);

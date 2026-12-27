@@ -50,7 +50,7 @@ TileLayer::TileLayer(TileGroup& tileGroupRef, float layerSize)
     if (hooks.getTileGroupStrings) {
         strings = hooks.getTileGroupStrings(tileGroup);
     } else {
-        strings = &tileGroup.tileSetStrings;
+        strings = tileGroup.tileSetStrings.get();
     }
 }
 

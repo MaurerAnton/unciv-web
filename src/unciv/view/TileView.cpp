@@ -19,6 +19,7 @@
 #include "unciv/view/CityConstructionsView.hpp"
 #include "unciv/view/CityView.hpp"
 #include "unciv/view/CivView.hpp"
+#include "unciv/view/CombatantView.hpp"
 #include "unciv/view/ForeignCityView.hpp"
 #include "unciv/view/ForeignCivView.hpp"
 #include "unciv/view/ForeignMapUnitView.hpp"
@@ -38,53 +39,12 @@ namespace unciv::view {
 
 namespace {
 
-std::mutex& tileViewHooksMutex() {
-    static std::mutex mtx;
-    return mtx;
-}
-
-TileView::RuntimeHooks& tileViewHooksSlot() {
-    static TileView::RuntimeHooks hooks;
-    return hooks;
-}
-
-TileView::RuntimeHooks currentTileViewHooks() {
-    std::lock_guard<std::mutex> lock(tileViewHooksMutex());
-    return tileViewHooksSlot();
-}
-
 void ensureTileViewRuntimeHooksOnce() {
     static std::once_flag onceFlag;
     std::call_once(onceFlag, []() { TileView::registerRuntimeHooks(); });
 }
 
-std::shared_ptr<TileView> makeSharedTileView(GameView* gameView,
-                                             logic::map::tile::Tile& tile,
-                                             logic::civilization::Civilization* viewer,
-                                             bool spectatorMode) {
-    if (gameView != nullptr) {
-        return std::make_shared<TileView>(gameView->tileMapView.getTile(tile));
-    }
-    (void)viewer;
-    (void)spectatorMode;
-    return std::make_shared<TileView>(TileView::forSingleTile(tile));
-}
-
 } // namespace
-
-void TileView::setRuntimeHooks(RuntimeHooks hooks) {
-    std::lock_guard<std::mutex> lock(tileViewHooksMutex());
-    tileViewHooksSlot() = std::move(hooks);
-}
-
-TileView::RuntimeHooks TileView::getRuntimeHooks() {
-    return currentTileViewHooks();
-}
-
-void TileView::resetRuntimeHooks() {
-    std::lock_guard<std::mutex> lock(tileViewHooksMutex());
-    tileViewHooksSlot() = RuntimeHooks{};
-}
 
 void TileView::registerRuntimeHooks() {
     {
@@ -105,111 +65,6 @@ void TileView::registerRuntimeHooks() {
             };
             logic::automation::civilization::ThreatManager::setRuntimeHooks(std::move(threatHooks));
         }
-    }
-    {
-        auto civHooks = CivView::getRuntimeHooks();
-        if (!civHooks.unwrapTileView) {
-            civHooks.unwrapTileView = [](const TileView& tv) -> const logic::map::tile::Tile* {
-                return static_cast<const logic::map::tile::Tile*>(tv.wrappedIdentity());
-            };
-            CivView::setRuntimeHooks(std::move(civHooks));
-        }
-    }
-    {
-        auto cityHooks = CityView::getRuntimeHooks();
-        if (!cityHooks.getTileView) {
-            cityHooks.getTileView = makeSharedTileView;
-        }
-        if (!cityHooks.unwrapTileView) {
-            cityHooks.unwrapTileView = [](const TileView& tv) -> logic::map::tile::Tile* {
-                return const_cast<logic::map::tile::Tile*>(
-                    static_cast<const logic::map::tile::Tile*>(tv.wrappedIdentity()));
-            };
-        }
-        if (!cityHooks.getTileViewExploredTilesInDistance) {
-            cityHooks.getTileViewExploredTilesInDistance =
-                [](const TileView& tv, int distance) -> std::vector<std::shared_ptr<TileView>> {
-                const auto explored = tv.getExploredTilesInDistance(distance);
-                std::vector<std::shared_ptr<TileView>> out;
-                out.reserve(explored.size());
-                for (const auto& t : explored) {
-                    out.push_back(std::make_shared<TileView>(t));
-                }
-                return out;
-            };
-        }
-        if (!cityHooks.getTileViewOwner) {
-            cityHooks.getTileViewOwner =
-                [](const TileView& tv) -> std::optional<ForeignCivView> {
-                ForeignCivView* owner = tv.getOwner();
-                if (owner == nullptr) {
-                    return std::nullopt;
-                }
-                return *owner;
-            };
-        }
-        CityView::setRuntimeHooks(std::move(cityHooks));
-    }
-    {
-        auto ccHooks = CityConstructionsView::getRuntimeHooks();
-        if (!ccHooks.getTileView) {
-            ccHooks.getTileView = makeSharedTileView;
-        }
-        if (!ccHooks.unwrapTileView) {
-            ccHooks.unwrapTileView = [](const TileView& tv) -> logic::map::tile::Tile* {
-                return const_cast<logic::map::tile::Tile*>(
-                    static_cast<const logic::map::tile::Tile*>(tv.wrappedIdentity()));
-            };
-        }
-        CityConstructionsView::setRuntimeHooks(std::move(ccHooks));
-    }
-    {
-        auto fcHooks = ForeignCityView::getRuntimeHooks();
-        if (!fcHooks.getTileView) {
-            fcHooks.getTileView = makeSharedTileView;
-        }
-        if (!fcHooks.getTileViewPosition) {
-            fcHooks.getTileViewPosition = [](const TileView& tv) -> logic::map::HexCoord {
-                return tv.position();
-            };
-        }
-        ForeignCityView::setRuntimeHooks(std::move(fcHooks));
-    }
-    {
-        auto fmuHooks = ForeignMapUnitView::getRuntimeHooks();
-        if (!fmuHooks.getTileView) {
-            fmuHooks.getTileView = makeSharedTileView;
-        }
-        ForeignMapUnitView::setRuntimeHooks(std::move(fmuHooks));
-    }
-    {
-        auto muHooks = MapUnitView::getRuntimeHooks();
-        if (!muHooks.getTileView) {
-            muHooks.getTileView = makeSharedTileView;
-        }
-        if (!muHooks.unwrapTileView) {
-            muHooks.unwrapTileView = [](const TileView& tv) -> logic::map::tile::Tile* {
-                return const_cast<logic::map::tile::Tile*>(
-                    static_cast<const logic::map::tile::Tile*>(tv.wrappedIdentity()));
-            };
-        }
-        if (!muHooks.getTileViewPosition) {
-            muHooks.getTileViewPosition = [](const TileView& tv) -> logic::map::HexCoord {
-                return tv.position();
-            };
-        }
-        if (!muHooks.getTileViewImprovementInProgress) {
-            muHooks.getTileViewImprovementInProgress =
-                [](const TileView& tv) -> std::optional<std::string> {
-                return tv.improvementInProgress();
-            };
-        }
-        if (!muHooks.getGameViewTurn) {
-            muHooks.getGameViewTurn = [](const GameView* gv) -> int {
-                return gv != nullptr ? gv->getTurn() : 0;
-            };
-        }
-        MapUnitView::setRuntimeHooks(std::move(muHooks));
     }
 }
 
@@ -247,7 +102,7 @@ std::optional<ForeignCityView> TileView::toForeignCityView(logic::city::City& ci
     if (gameView == nullptr) {
         return std::nullopt;
     }
-    return ForeignCityView(city, *viewer, spectatorMode, gameView);
+    return ForeignCityView(city, *viewer, spectatorMode, *gameView);
 }
 
 std::optional<ForeignCityView> TileView::owningCity() const {
@@ -338,47 +193,26 @@ std::shared_ptr<CombatantView> TileView::getCombatant() const {
     if (gameView == nullptr) {
         return nullptr;
     }
-    const RuntimeHooks hooks = currentTileViewHooks();
-
     if (tile_->isCityCenter()) {
         auto* city = tile_->getCity();
         if (city == nullptr) {
             return nullptr;
         }
-        auto cityCombatant = gameView->getForeignCityView(*city).asCombatant();
+        std::shared_ptr<CityCombatantView> cityCombatant =
+            gameView->getForeignCityView(*city).asCombatant();
         if (!cityCombatant) {
             return nullptr;
         }
-        if (hooks.cityCombatantToCombatantView) {
-            return hooks.cityCombatantToCombatantView(cityCombatant);
-        }
-        throw std::logic_error(
-            "TileView::RuntimeHooks::cityCombatantToCombatantView is not registered");
+        return cityCombatant;
     }
 
     auto* mil = tile_->militaryUnit.get();
     if (mil != nullptr && isVisible(*mil)) {
-        auto unitCombatant = toForeignMapUnitView(*mil).asCombatant();
-        if (!unitCombatant) {
-            return nullptr;
-        }
-        if (hooks.unitCombatantToCombatantView) {
-            return hooks.unitCombatantToCombatantView(unitCombatant);
-        }
-        throw std::logic_error(
-            "TileView::RuntimeHooks::unitCombatantToCombatantView is not registered");
+        return toForeignMapUnitView(*mil).asCombatant();
     }
     auto* civ = tile_->civilianUnit.get();
     if (civ != nullptr && isVisible(*civ)) {
-        auto unitCombatant = toForeignMapUnitView(*civ).asCombatant();
-        if (!unitCombatant) {
-            return nullptr;
-        }
-        if (hooks.unitCombatantToCombatantView) {
-            return hooks.unitCombatantToCombatantView(unitCombatant);
-        }
-        throw std::logic_error(
-            "TileView::RuntimeHooks::unitCombatantToCombatantView is not registered");
+        return toForeignMapUnitView(*civ).asCombatant();
     }
     return nullptr;
 }

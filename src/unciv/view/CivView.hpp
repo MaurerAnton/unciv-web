@@ -49,6 +49,11 @@ public:
             logic::civilization::Civilization& viewer,
             GameView& gameView);
 
+    CivView(logic::civilization::Civilization& civ,
+            logic::civilization::Civilization* viewer,
+            bool spectatorModeVal,
+            GameView* gameView);
+
     CivView(const CivView&) = default;
     CivView& operator=(const CivView&) = default;
     CivView(CivView&&) noexcept = default;

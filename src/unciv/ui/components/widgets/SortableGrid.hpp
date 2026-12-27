@@ -359,7 +359,9 @@ public:
                 if (!Traits::isVisible(column, viewingPlayer_)) continue;
                 auto actor = Traits::getEntryActor(column, item, iconSize_, actionContext_);
                 if (!actor) {
-                    details->add(nullptr);
+                    // An explicit empty actor disambiguates `Table::add(shared_ptr<Actor>)` from
+                    // `Table::add(const std::string&)` (both accept `nullptr`).
+                    details->add(std::shared_ptr<gdx::Actor>{});
                     continue;
                 }
                 gdx::Cell& cell = details->add(std::move(actor));

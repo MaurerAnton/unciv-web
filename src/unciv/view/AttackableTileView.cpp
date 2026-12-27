@@ -15,26 +15,10 @@
 
 #include <cstdint>
 #include <memory>
-#include <mutex>
 #include <stdexcept>
 #include <utility>
 
 namespace unciv::view {
-
-namespace {
-
-void ensureAttackableTileViewHooksRegisteredOnce() {
-    static std::once_flag onceFlag;
-    std::call_once(onceFlag, []() { AttackableTileView::registerRuntimeHooks(); });
-}
-
-struct AttackableTileViewAutoRegistrar {
-    AttackableTileViewAutoRegistrar() { AttackableTileView::registerRuntimeHooks(); }
-};
-
-[[maybe_unused]] const AttackableTileViewAutoRegistrar kAttackableTileViewAutoRegistrar{};
-
-} // namespace
 
 AttackableTileView::AttackableTileView(const logic::battle::AttackableTile& attackableTile,
                                        logic::civilization::Civilization& viewer,
@@ -59,7 +43,6 @@ AttackableTileView::AttackableTileView(const logic::battle::AttackableTile& atta
           gameViewPtr),
       ownedAttackableTile_(std::make_shared<logic::battle::AttackableTile>(attackableTile)) {
     wrapped_ = ownedAttackableTile_.get();
-    ensureAttackableTileViewHooksRegisteredOnce();
 }
 
 AttackableTileView::AttackableTileView(logic::battle::AttackableTile&& attackableTile,
@@ -74,7 +57,6 @@ AttackableTileView::AttackableTileView(logic::battle::AttackableTile&& attackabl
       ownedAttackableTile_(
           std::make_shared<logic::battle::AttackableTile>(std::move(attackableTile))) {
     wrapped_ = ownedAttackableTile_.get();
-    ensureAttackableTileViewHooksRegisteredOnce();
 }
 
 const logic::battle::AttackableTile& AttackableTileView::requireAttackableTile() const {
@@ -134,67 +116,25 @@ std::shared_ptr<CombatantView> AttackableTileView::getCombatant() const {
     if (const auto* unitCombatant =
             dynamic_cast<const logic::battle::MapUnitCombatant*>(combatant)) {
         logic::map::mapunit::MapUnit& unit = unitCombatant->getUnit();
-        if (gameView != nullptr) {
-            if (const auto unitView = gameView->getForeignMapUnitView(unit)) {
-                return unitView->asCombatant();
-            }
+        if (GameView* gv = gameViewPtr(); gv != nullptr) {
+            return gv->getForeignMapUnitView(unit).asCombatant();
         }
-        ForeignMapUnitView fallbackUnitView(&unit, viewerPtr(), spectatorMode, gameView);
+        ForeignMapUnitView fallbackUnitView(&unit, viewerPtr(), spectatorMode, nullptr);
         return std::make_shared<MapUnitCombatantView>(
-            std::move(fallbackUnitView), unit, viewerPtr(), spectatorMode, gameView);
+            fallbackUnitView, unit, viewerPtr(), spectatorMode, nullptr);
     }
 
     if (const auto* cityCombatant = dynamic_cast<const logic::battle::CityCombatant*>(combatant)) {
         logic::city::City& city = cityCombatant->getCity();
-        if (gameView != nullptr) {
-            if (const auto cityView = gameView->getForeignCityView(city)) {
-                return cityView->asCombatant();
-            }
+        if (GameView* gv = gameViewPtr(); gv != nullptr) {
+            return gv->getForeignCityView(city).asCombatant();
         }
-        ForeignCityView fallbackCityView(&city, viewerPtr(), spectatorMode, gameView);
+        ForeignCityView fallbackCityView(city, viewerPtr(), spectatorMode, nullptr);
         return std::make_shared<CityCombatantView>(
-            std::move(fallbackCityView), city, viewerPtr(), spectatorMode, gameView);
+            fallbackCityView, city, viewerPtr(), spectatorMode, nullptr);
     }
 
     return nullptr;
-}
-
-void AttackableTileView::registerRuntimeHooks() {
-    {
-        auto hooks = MapUnitView::getRuntimeHooks();
-        bool changed = false;
-        if (!hooks.createAttackableTileView) {
-            hooks.createAttackableTileView =
-                [](const logic::battle::AttackableTile& attackableTile,
-                   logic::civilization::Civilization* viewer,
-                   bool spectatorMode,
-                   GameView* gameView) -> std::shared_ptr<AttackableTileView> {
-                return std::make_shared<AttackableTileView>(
-                    attackableTile, viewer, spectatorMode, gameView);
-            };
-            changed = true;
-        }
-        if (!hooks.unwrapAttackableTileView) {
-            hooks.unwrapAttackableTileView =
-                [](const AttackableTileView& view) -> const logic::battle::AttackableTile* {
-                return view.unwrapPtr();
-            };
-            changed = true;
-        }
-        if (changed) {
-            MapUnitView::setRuntimeHooks(std::move(hooks));
-        }
-    }
-    {
-        auto hooks = CityView::getRuntimeHooks();
-        if (!hooks.unwrapAttackableTileView) {
-            hooks.unwrapAttackableTileView =
-                [](const AttackableTileView& view) -> const logic::battle::AttackableTile* {
-                return view.unwrapPtr();
-            };
-            CityView::setRuntimeHooks(std::move(hooks));
-        }
-    }
 }
 
 } // namespace unciv::view

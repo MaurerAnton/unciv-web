@@ -50,12 +50,6 @@ public:
     }
     float getInfluence() const;
 
-    /**
-     * Registers `DiplomacyManagerView` factory callbacks into `GameView::RuntimeHooks`
-     * and `ForeignCivView::RuntimeHooks` while preserving any callbacks already installed.
-     */
-    static void registerRuntimeHooks();
-
 private:
     logic::civilization::diplomacy::DiplomacyManager* diplomacyManager_ = nullptr;
 };

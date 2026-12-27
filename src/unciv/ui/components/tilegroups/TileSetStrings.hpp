@@ -165,7 +165,7 @@ public:
     std::string getString(const std::vector<std::string>& strings);
 
     template <typename... Args>
-        requires (sizeof...(Args) >= 3)
+        requires (sizeof...(Args) >= 1)
     std::string getString(const std::string& first,
                           const std::string& second,
                           const Args&... rest) {
