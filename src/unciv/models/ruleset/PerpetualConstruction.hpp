@@ -53,57 +53,13 @@ public:
             getCityCivMatchingUniques;
     };
 
-    /** Base class for perpetual constructions converting production into a [stats::Stat]. */
-    class StatConversion : public PerpetualConstruction {
-    public:
-        stats::Stat stat;
-
-        explicit StatConversion(stats::Stat targetStat);
-        ~StatConversion() override = default;
-
-        std::string getProductionTooltip(const logic::city::City& city,
-                                         bool withIcon = false) const override;
-
-        /** Mirrors `@Readonly fun getConversionRate(city: City): Int`. */
-        int getConversionRate(const logic::city::City& city) const;
-
-        bool isBuildable(const logic::city::CityConstructions& cityConstructions) const override;
-    };
-
-    class ScienceType final : public StatConversion {
-    public:
-        ScienceType();
-    };
-
-    class GoldType final : public StatConversion {
-    public:
-        GoldType();
-    };
-
-    class CultureType final : public StatConversion {
-    public:
-        CultureType();
-    };
-
-    class FaithType final : public StatConversion {
-    public:
-        FaithType();
-    };
-
-    class FoodType final : public StatConversion {
-    public:
-        FoodType();
-    };
-
-    class IdleType final : public PerpetualConstruction {
-    public:
-        IdleType();
-
-        std::string getProductionTooltip(const logic::city::City& city,
-                                         bool withIcon = false) const override;
-
-        bool isBuildable(const logic::city::CityConstructions& cityConstructions) const override;
-    };
+    class StatConversion;
+    class ScienceType;
+    class GoldType;
+    class CultureType;
+    class FaithType;
+    class FoodType;
+    class IdleType;
 
     /** Human-readable description template (`val description: String`). */
     std::string description;
@@ -172,6 +128,58 @@ public:
     static void setRuntimeHooks(RuntimeHooks hooks);
     static RuntimeHooks getRuntimeHooks();
     static void resetRuntimeHooks();
+};
+
+/** Base class for perpetual constructions converting production into a [stats::Stat]. */
+class PerpetualConstruction::StatConversion : public PerpetualConstruction {
+public:
+    stats::Stat stat;
+
+    explicit StatConversion(stats::Stat targetStat);
+    ~StatConversion() override = default;
+
+    std::string getProductionTooltip(const logic::city::City& city,
+                                     bool withIcon = false) const override;
+
+    /** Mirrors `@Readonly fun getConversionRate(city: City): Int`. */
+    int getConversionRate(const logic::city::City& city) const;
+
+    bool isBuildable(const logic::city::CityConstructions& cityConstructions) const override;
+};
+
+class PerpetualConstruction::ScienceType final : public PerpetualConstruction::StatConversion {
+public:
+    ScienceType();
+};
+
+class PerpetualConstruction::GoldType final : public PerpetualConstruction::StatConversion {
+public:
+    GoldType();
+};
+
+class PerpetualConstruction::CultureType final : public PerpetualConstruction::StatConversion {
+public:
+    CultureType();
+};
+
+class PerpetualConstruction::FaithType final : public PerpetualConstruction::StatConversion {
+public:
+    FaithType();
+};
+
+class PerpetualConstruction::FoodType final : public PerpetualConstruction::StatConversion {
+public:
+    FoodType();
+};
+
+class PerpetualConstruction::IdleType final : public PerpetualConstruction {
+public:
+    IdleType();
+
+    std::string getProductionTooltip(const logic::city::City& city,
+                                     bool withIcon = false) const override;
+
+    bool isBuildable(const logic::city::CityConstructions& cityConstructions) const override;
 };
 
 } // namespace unciv::models::ruleset

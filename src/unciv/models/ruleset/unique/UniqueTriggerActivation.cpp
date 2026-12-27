@@ -959,7 +959,7 @@ UniqueTriggerActivation::TriggerFunction UniqueTriggerActivation::getTriggerFunc
     // Expand the "Every [mapUnitFilter] unit within [nonNegativeAmount] tiles" target form.
     if (unit != nullptr &&
         !unique.params.empty() &&
-        isUnitTriggerTargetRadiusForm(unique.params.front())) {
+        isUnitTriggerTargetRadiusForm(std::string_view(unique.params.front()))) {
         const auto targetUnits = getUnitsInRadiusForTrigger(*unit, unique.params.front());
         if (targetUnits.empty()) {
             return {};
