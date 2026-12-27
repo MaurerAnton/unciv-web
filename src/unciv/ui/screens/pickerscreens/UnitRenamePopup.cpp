@@ -30,7 +30,7 @@ UnitRenamePopup::UnitRenamePopup(basescreen::BaseScreen& screenRef,
         initialText,
         "Invalid input! Please enter a different string.",
         32,
-        {},
+        std::function<bool(const std::string&)>{},
         [unitCopy = unit, defaultName, onClose = actionOnClose](const std::string& userInput) mutable {
             // If the user inputs an empty string OR the original name, clear the unit
             // instanceName so the base name is used.

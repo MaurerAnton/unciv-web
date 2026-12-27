@@ -1253,7 +1253,7 @@ void WorldMapHolder::reloadMaxZoom() {
 float WorldMapHolder::restrictX(float deltaX) const {
     float result = getScrollX() - deltaX;
     view::GameView* gameView = getSelectedGameView();
-    if (gameView == nullptr || gameView->spectatorMode()) {
+    if (gameView == nullptr || gameView->spectatorMode) {
         return result;
     }
 
@@ -1281,7 +1281,7 @@ float WorldMapHolder::restrictX(float deltaX) const {
 float WorldMapHolder::restrictY(float deltaY) const {
     float result = getScrollY() + deltaY;
     view::GameView* gameView = getSelectedGameView();
-    if (gameView == nullptr || gameView->spectatorMode()) {
+    if (gameView == nullptr || gameView->spectatorMode) {
         return result;
     }
 

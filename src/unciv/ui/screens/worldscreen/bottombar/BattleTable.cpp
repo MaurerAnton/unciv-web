@@ -775,7 +775,7 @@ void BattleTable::simulateNuke(std::shared_ptr<view::MapUnitCombatantView> attac
         hide();
         return;
     }
-    const view::MapUnitView attackerView = *attackerViewOpt;
+    view::MapUnitView attackerView = *attackerViewOpt;
 
     clearChildren();
     clearActions();
@@ -871,7 +871,7 @@ void BattleTable::simulateAirsweep(std::shared_ptr<view::MapUnitCombatantView> a
         hide();
         return;
     }
-    const view::MapUnitView attackerView = *attackerViewOpt;
+    view::MapUnitView attackerView = *attackerViewOpt;
 
     clearChildren();
     clearActions();
