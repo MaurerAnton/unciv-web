@@ -66,7 +66,6 @@ class PolicyBranchData;
 class Victory;
 class Quest;
 class Speed;
-class Difficulty;
 class Era;
 class GlobalUniques;
 class ModOptions;
@@ -78,6 +77,7 @@ class INonPerpetualConstruction;
 class IPerpetualConstruction;
 
 namespace nation {
+class Difficulty;
 class Nation;
 class CityStateType;
 class Personality;

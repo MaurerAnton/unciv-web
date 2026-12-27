@@ -272,7 +272,11 @@ std::shared_ptr<City> CityFounder::foundCity(civilization::Civilization& civInfo
     city->resetDisabledConstructions();
     city->resetSpecialistsControl();
 
-    const GameContext foundingContext(&civInfo, city.get(), unit);
+    GameContext::Params foundingParams;
+    foundingParams.civInfo = &civInfo;
+    foundingParams.city = city.get();
+    foundingParams.unit = unit;
+    const GameContext foundingContext(foundingParams);
     const std::optional<std::string> triggerText = std::string(kFoundingCityTriggerText);
 
     if (hooks.forEachCivTriggeredUnique) {

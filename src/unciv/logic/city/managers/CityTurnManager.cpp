@@ -152,10 +152,9 @@ void CityTurnManager::startTurn() {
         c.clearCaches();
 
         for (const auto& supply : c.getResourcesGeneratedByCity()) {
-            if (supply.resource != nullptr &&
-                supply.resource->isStockpiled() &&
-                supply.resource->isCityWide()) {
-                c.gainStockpiledResource(*supply.resource, supply.amount);
+            if (supply.resource.isStockpiled() &&
+                supply.resource.isCityWide()) {
+                c.gainStockpiledResource(supply.resource, supply.amount);
             }
         }
 
