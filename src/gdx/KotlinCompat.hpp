@@ -96,7 +96,7 @@ public:
 
     const_iterator find(const K& key) const {
         auto it = index_.find(key);
-        return it == index_.end() ? entries_.end() : it->second;
+        return it == index_.end() ? entries_.cend() : const_iterator(it->second);
     }
 
     V* getPtr(const K& key) {
