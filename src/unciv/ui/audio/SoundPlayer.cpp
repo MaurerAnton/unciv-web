@@ -213,13 +213,13 @@ void SoundPlayer::Preloader::restart() {
 // ============================================================================
 
 SoundPlayer::Cache& SoundPlayer::soundMap() {
-    static Cache instance;
-    return instance;
+    static auto* instance = new Cache();
+    return *instance;
 }
 
 std::mutex& SoundPlayer::stateMutex() {
-    static std::mutex mtx;
-    return mtx;
+    static auto* mtx = new std::mutex();
+    return *mtx;
 }
 
 std::int32_t& SoundPlayer::modListHash() {
@@ -228,8 +228,8 @@ std::int32_t& SoundPlayer::modListHash() {
 }
 
 std::shared_ptr<SoundPlayer::Preloader>& SoundPlayer::preloader() {
-    static std::shared_ptr<Preloader> instance;
-    return instance;
+    static auto* instance = new std::shared_ptr<Preloader>();
+    return *instance;
 }
 
 // ============================================================================

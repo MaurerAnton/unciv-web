@@ -31,6 +31,7 @@
 #include "unciv/ui/crashhandling/CrashScreen.hpp"
 #include "unciv/ui/popups/Popup.hpp"
 #include "unciv/ui/screens/basescreen/BaseScreen.hpp"
+#include "unciv/utils/Concurrency.hpp"
 #include "unciv/utils/Log.hpp"
 
 namespace unciv::tests {
@@ -228,9 +229,13 @@ int main() {
     runSuite("DiplomacyAndAiSimulation", []() { unciv::tests::runDiplomacyAndSimulationTests(); });
 
     if (failedSuites > 0) {
+        unciv::utils::Concurrency::stopThreadPools();
+        unciv::UncivGame::setCurrent(nullptr);
         std::cerr << "=== " << failedSuites << " TEST SUITE(S) FAILED ===" << std::endl;
         return 1;
     }
+    unciv::utils::Concurrency::stopThreadPools();
+    unciv::UncivGame::setCurrent(nullptr);
     std::cout << "=== ALL UNCIV FULL C++20 PARITY TEST SUITES PASSED ===" << std::endl;
     return 0;
 }

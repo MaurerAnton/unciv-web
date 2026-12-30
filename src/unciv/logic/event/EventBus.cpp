@@ -49,8 +49,8 @@ struct EventBusState {
 };
 
 EventBusState& busState() {
-    static EventBusState state;
-    return state;
+    static auto* state = new EventBusState();
+    return *state;
 }
 
 void collectExplicitSuperClasses(

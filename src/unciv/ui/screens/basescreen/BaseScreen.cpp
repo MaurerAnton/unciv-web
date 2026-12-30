@@ -109,13 +109,13 @@ namespace unciv::ui::screens::basescreen {
 namespace {
 
 std::mutex& baseScreenHooksMutex() {
-    static std::mutex mtx;
-    return mtx;
+    static auto* mtx = new std::mutex();
+    return *mtx;
 }
 
 BaseScreen::RuntimeHooks& baseScreenHooksSlot() {
-    static BaseScreen::RuntimeHooks hooks;
-    return hooks;
+    static auto* hooks = new BaseScreen::RuntimeHooks();
+    return *hooks;
 }
 
 BaseScreen::RuntimeHooks currentBaseScreenHooks() {
@@ -124,13 +124,13 @@ BaseScreen::RuntimeHooks currentBaseScreenHooks() {
 }
 
 std::mutex& batchMutex() {
-    static std::mutex mtx;
-    return mtx;
+    static auto* mtx = new std::mutex();
+    return *mtx;
 }
 
 std::shared_ptr<gdx::SpriteBatch>& sharedBatchSlot() {
-    static std::shared_ptr<gdx::SpriteBatch> batch;
-    return batch;
+    static auto* batch = new std::shared_ptr<gdx::SpriteBatch>();
+    return *batch;
 }
 
 gdx::Color parseColorFromJson(const nlohmann::json& j, const gdx::Color& fallback) {

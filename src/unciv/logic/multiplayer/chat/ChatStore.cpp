@@ -28,8 +28,8 @@ struct ChatStoreState {
 };
 
 ChatStoreState& storeState() {
-    static ChatStoreState state;
-    return state;
+    static auto* state = new ChatStoreState();
+    return *state;
 }
 
 std::optional<std::string> resolveWorldScreenGameId() {

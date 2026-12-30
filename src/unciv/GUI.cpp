@@ -11,13 +11,13 @@ namespace unciv {
 namespace {
 
 std::mutex& guiStateMutex() {
-    static std::mutex mtx;
-    return mtx;
+    static auto* mtx = new std::mutex();
+    return *mtx;
 }
 
 GUI::RuntimeHooks& guiHooksSlot() {
-    static GUI::RuntimeHooks hooks;
-    return hooks;
+    static auto* hooks = new GUI::RuntimeHooks();
+    return *hooks;
 }
 
 std::optional<bool>& keyboardAvailableCacheSlot() {

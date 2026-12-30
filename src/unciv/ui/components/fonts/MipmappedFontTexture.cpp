@@ -11,13 +11,13 @@ namespace unciv::ui::components::fonts {
 namespace {
 
 std::mutex& mipmapHooksMutex() {
-    static std::mutex mtx;
-    return mtx;
+    static auto* mtx = new std::mutex();
+    return *mtx;
 }
 
 MipmappedFontTexture::RuntimeHooks& mipmapHooksSlot() {
-    static MipmappedFontTexture::RuntimeHooks hooks;
-    return hooks;
+    static auto* hooks = new MipmappedFontTexture::RuntimeHooks();
+    return *hooks;
 }
 
 std::atomic<int>& nextTextureHandleCounter() {
@@ -26,13 +26,13 @@ std::atomic<int>& nextTextureHandleCounter() {
 }
 
 std::mutex& liveMipmapRegistryMutex() {
-    static std::mutex mtx;
-    return mtx;
+    static auto* mtx = new std::mutex();
+    return *mtx;
 }
 
 std::unordered_map<const gdx::Texture*, MipmappedFontTexture*>& liveMipmapRegistry() {
-    static std::unordered_map<const gdx::Texture*, MipmappedFontTexture*> registry;
-    return registry;
+    static auto* registry = new std::unordered_map<const gdx::Texture*, MipmappedFontTexture*>();
+    return *registry;
 }
 
 } // namespace

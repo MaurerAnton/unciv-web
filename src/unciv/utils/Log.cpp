@@ -730,13 +730,13 @@ std::string DefaultLogBackend::getSystemInfo() const {
 }
 
 std::set<std::string>& Log::disableLogsFrom() {
-    static std::set<std::string> filters = initialDisableLogsFrom();
-    return filters;
+    static auto* filters = new std::set<std::string>(initialDisableLogsFrom());
+    return *filters;
 }
 
 std::set<std::string>& Log::enableLogsFrom() {
-    static std::set<std::string> filters = initialEnableLogsFrom();
-    return filters;
+    static auto* filters = new std::set<std::string>(initialEnableLogsFrom());
+    return *filters;
 }
 
 void Log::resetFilters(std::optional<std::string_view> noLog,
@@ -755,8 +755,8 @@ void Log::resetFilters(std::optional<std::string_view> noLog,
 }
 
 std::shared_ptr<LogBackend>& Log::backend() {
-    static std::shared_ptr<LogBackend> instance = std::make_shared<DefaultLogBackend>();
-    return instance;
+    static auto* instance = new std::shared_ptr<LogBackend>(std::make_shared<DefaultLogBackend>());
+    return *instance;
 }
 
 std::shared_ptr<LogBackend> Log::backendPtr() {

@@ -244,18 +244,18 @@ void CoroutineContext::ensureActive() const {
 namespace {
 
 std::mutex& crashHandlerMutex() {
-    static std::mutex mtx;
-    return mtx;
+    static auto* mtx = new std::mutex();
+    return *mtx;
 }
 
 UncaughtThrowableHandler& crashHandlerStorage() {
-    static UncaughtThrowableHandler handler;
-    return handler;
+    static auto* handler = new UncaughtThrowableHandler();
+    return *handler;
 }
 
 std::mutex& glThreadIdMutex() {
-    static std::mutex mtx;
-    return mtx;
+    static auto* mtx = new std::mutex();
+    return *mtx;
 }
 
 std::thread::id& glThreadIdStorage() {

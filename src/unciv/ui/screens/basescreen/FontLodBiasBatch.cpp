@@ -21,13 +21,13 @@ namespace {
 constexpr int kDefaultMaxTextureUnits = 16;
 
 std::mutex& shaderHooksMutex() {
-    static std::mutex mtx;
-    return mtx;
+    static auto* mtx = new std::mutex();
+    return *mtx;
 }
 
 ShaderProgram::RuntimeHooks& shaderHooksSlot() {
-    static ShaderProgram::RuntimeHooks hooks;
-    return hooks;
+    static auto* hooks = new ShaderProgram::RuntimeHooks();
+    return *hooks;
 }
 
 ShaderProgram::RuntimeHooks currentShaderHooks() {
@@ -36,13 +36,13 @@ ShaderProgram::RuntimeHooks currentShaderHooks() {
 }
 
 std::mutex& batchHooksMutex() {
-    static std::mutex mtx;
-    return mtx;
+    static auto* mtx = new std::mutex();
+    return *mtx;
 }
 
 TextureArraySpriteBatch::RuntimeHooks& batchHooksSlot() {
-    static TextureArraySpriteBatch::RuntimeHooks hooks;
-    return hooks;
+    static auto* hooks = new TextureArraySpriteBatch::RuntimeHooks();
+    return *hooks;
 }
 
 TextureArraySpriteBatch::RuntimeHooks currentBatchHooks() {
@@ -56,8 +56,8 @@ std::atomic<std::int64_t>& globalTextureBindingVersion() {
 }
 
 std::mutex& maxTextureUnitsMutex() {
-    static std::mutex mtx;
-    return mtx;
+    static auto* mtx = new std::mutex();
+    return *mtx;
 }
 
 int& cachedGlobalMaxTextureUnits() {
@@ -66,18 +66,19 @@ int& cachedGlobalMaxTextureUnits() {
 }
 
 std::string& lastShaderErrorLog() {
-    static std::string log;
-    return log;
+    static auto* log = new std::string();
+    return *log;
 }
 
 std::mutex& batchRegistryMutex() {
-    static std::mutex mtx;
-    return mtx;
+    static auto* mtx = new std::mutex();
+    return *mtx;
 }
 
 std::unordered_map<const gdx::SpriteBatch*, TextureArraySpriteBatch*>& batchRegistry() {
-    static std::unordered_map<const gdx::SpriteBatch*, TextureArraySpriteBatch*> registry;
-    return registry;
+    static auto* registry =
+        new std::unordered_map<const gdx::SpriteBatch*, TextureArraySpriteBatch*>();
+    return *registry;
 }
 
 } // namespace
