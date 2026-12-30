@@ -173,9 +173,7 @@ logic::civilization::Civilization& TestGame::addCiv(
     gameInfo.civilizations.push_back(civ);
     if (gameInfo.currentPlayer.empty() || isPlayer) {
         gameInfo.currentPlayer = civ->civID;
-    }
-    if (!gameInfo.tileMap.values().empty()) {
-        gameInfo.setTransients();
+        gameInfo.currentPlayerCiv = civ.get();
     }
     return *civ;
 }
