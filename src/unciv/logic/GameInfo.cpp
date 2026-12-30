@@ -9366,45 +9366,47 @@ void GameInfo::registerRuntimeHooks() {
     {
         auto h = models::ruleset::unique::UniqueTriggerActivation::getRuntimeHooks();
         if (!h.getRulesetUnit) {
-            h.getRulesetUnit = [](const models::ruleset::Ruleset& rs, const std::string& name)
+            h.getRulesetUnit = [](const models::ruleset::Ruleset* rs, const std::string& name)
                 -> const models::ruleset::unit::BaseUnit* {
-                return rs.units.getPtr(name);
+                return rs ? rs->units.getPtr(name) : nullptr;
             };
         }
         if (!h.getRulesetUnits) {
-            h.getRulesetUnits = [](const models::ruleset::Ruleset& rs) {
+            h.getRulesetUnits = [](const models::ruleset::Ruleset* rs) {
                 std::vector<const models::ruleset::unit::BaseUnit*> out;
-                out.reserve(rs.units.size());
-                for (const auto& [_, u] : rs.units) out.push_back(&u);
+                if (!rs) return out;
+                out.reserve(rs->units.size());
+                for (const auto& [_, u] : rs->units) out.push_back(&u);
                 return out;
             };
         }
         if (!h.getRulesetTechnologies) {
-            h.getRulesetTechnologies = [](const models::ruleset::Ruleset& rs) {
+            h.getRulesetTechnologies = [](const models::ruleset::Ruleset* rs) {
                 std::vector<const models::ruleset::tech::Technology*> out;
-                out.reserve(rs.technologies.size());
-                for (const auto& [_, t] : rs.technologies) {
+                if (!rs) return out;
+                out.reserve(rs->technologies.size());
+                for (const auto& [_, t] : rs->technologies) {
                     if (t) out.push_back(t.get());
                 }
                 return out;
             };
         }
         if (!h.getRulesetPromotion) {
-            h.getRulesetPromotion = [](const models::ruleset::Ruleset& rs, const std::string& name)
+            h.getRulesetPromotion = [](const models::ruleset::Ruleset* rs, const std::string& name)
                 -> const models::ruleset::unit::Promotion* {
-                return rs.unitPromotions.getPtr(name);
+                return rs ? rs->unitPromotions.getPtr(name) : nullptr;
             };
         }
         if (!h.getRulesetBuilding) {
-            h.getRulesetBuilding = [](const models::ruleset::Ruleset& rs, const std::string& name)
+            h.getRulesetBuilding = [](const models::ruleset::Ruleset* rs, const std::string& name)
                 -> const models::ruleset::Building* {
-                return rs.buildings.getPtr(name);
+                return rs ? rs->buildings.getPtr(name) : nullptr;
             };
         }
         if (!h.getRulesetTerrain) {
-            h.getRulesetTerrain = [](const models::ruleset::Ruleset& rs, const std::string& name)
+            h.getRulesetTerrain = [](const models::ruleset::Ruleset* rs, const std::string& name)
                 -> const models::ruleset::tile::Terrain* {
-                return rs.terrains.getPtr(name);
+                return rs ? rs->terrains.getPtr(name) : nullptr;
             };
         }
         if (!h.getBaseUnitMatchingUniques) {
@@ -9630,17 +9632,15 @@ void GameInfo::registerRuntimeHooks() {
         if (!h.isReligionPantheon) {
             h.isReligionPantheon = [](const models::Religion& r) { return r.isPantheon(); };
         }
-        models::ruleset::Milestone::setRuntimeHooks(std::move(h));
-    }
-    {
-        auto h = models::ruleset::Victory::getRuntimeHooks();
         if (!h.getCityName) {
             h.getCityName = [](const city::City& c) { return c.name; };
         }
         if (!h.getCityCenterTile) {
-            h.getCityCenterTile = [](const city::City& c) { return &c.getCenterTile(); };
+            h.getCityCenterTile = [](const city::City& c) -> const map::tile::Tile* {
+                return &c.getCenterTile();
+            };
         }
-        models::ruleset::Victory::setRuntimeHooks(std::move(h));
+        models::ruleset::Milestone::setRuntimeHooks(std::move(h));
     }
 }
 
