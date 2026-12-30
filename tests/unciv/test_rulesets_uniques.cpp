@@ -118,7 +118,7 @@ void runRulesetAndUniqueTests() {
         UNCIV_TEST_ASSERT(models::ruleset::unique::CountablesUtil::getCountableAmount("Cities", ctx) == 1);
         UNCIV_TEST_ASSERT(models::ruleset::unique::CountablesUtil::getCountableAmount("Units", ctx) == 2);
         UNCIV_TEST_ASSERT(models::ruleset::unique::CountablesUtil::getCountableAmount("Gold", ctx) == 250);
-        UNCIV_TEST_ASSERT(models::ruleset::unique::CountablesUtil::getCountableAmount("Turns", ctx) == 12);
+        UNCIV_TEST_ASSERT(models::ruleset::unique::CountablesUtil::getCountableAmount("turns", ctx) == 12);
         UNCIV_TEST_ASSERT(
             models::ruleset::unique::CountablesUtil::getCountableAmount("[Warrior] Units", ctx) == 1);
         UNCIV_TEST_ASSERT(
@@ -126,7 +126,7 @@ void runRulesetAndUniqueTests() {
 
         models::ruleset::unique::expressions::Expressions expr;
         UNCIV_TEST_ASSERT(expr.eval("[Cities] * 10 + [Units]", ctx) == 12);
-        UNCIV_TEST_ASSERT(expr.eval("[Gold] / 50 + [Turns]", ctx) == 17);
+        UNCIV_TEST_ASSERT(expr.eval("[Gold] / 50 + [turns]", ctx) == 17);
     }
 
     std::cout << "  [Rulesets 6/7] Uniques, TemporaryUnique hooks & UniqueTriggerActivation..."
