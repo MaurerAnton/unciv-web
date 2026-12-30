@@ -2128,7 +2128,8 @@ void Ruleset::load(const gdx::FileHandle& folderHandle, bool printOutput) {
                         filtered.allyBonusUniques.push_back(u);
                     }
                 }
-                cityStateTypes.insertOrAssign(filtered.name, std::move(filtered));
+                std::string cstKey = filtered.name;
+                cityStateTypes.insertOrAssign(std::move(cstKey), std::move(filtered));
             }
         }
 

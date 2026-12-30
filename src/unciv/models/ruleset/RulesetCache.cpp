@@ -172,7 +172,8 @@ std::vector<std::string> RulesetCache::loadRulesets(
             throw;
         }
         std::lock_guard<std::mutex> lock(newRulesetsMutex);
-        newRulesets.insertOrAssign(loaded.name, std::move(loaded));
+        std::string rulesetKey = loaded.name;
+        newRulesets.insertOrAssign(std::move(rulesetKey), std::move(loaded));
     };
 
     // Base rulesets must be available for fallback for missing parts of custom rulesets.

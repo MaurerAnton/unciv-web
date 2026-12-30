@@ -237,7 +237,8 @@ void MultiplayerHelpers::loadMissingMods(
                         logic::github::GithubAPI::Repo repo =
                             logic::github::GithubAPI::Repo::fromJson(entry.at("repo"));
                         if (!repo.name.empty()) {
-                            cachedReposByName[repo.name] = std::move(repo);
+                            std::string repoKey = repo.name;
+                            cachedReposByName[std::move(repoKey)] = std::move(repo);
                         }
                     }
                 }

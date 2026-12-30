@@ -313,7 +313,8 @@ void LoadOrSaveScreen::Helpers::loadMissingMods(
                     try {
                         auto repo = logic::github::GithubAPI::Repo::fromJson(entry["repo"]);
                         if (!repo.name.empty()) {
-                            cachedReposByName[repo.name] = std::move(repo);
+                            std::string repoKey = repo.name;
+                            cachedReposByName[std::move(repoKey)] = std::move(repo);
                         }
                     } catch (...) {
                         // Ignore malformed cache entries
