@@ -1,8 +1,13 @@
 #include "gdx/Graphics.hpp"
 
+#include <atomic>
 #include <fstream>
 #include <iomanip>
 #include <sstream>
+
+#if defined(UNCIV_USE_SDL2) && !defined(UNCIV_HEADLESS)
+#include <SDL.h>
+#endif
 
 namespace gdx {
 
@@ -167,7 +172,9 @@ Texture::Texture(int width, int height, std::string path)
     : width_(std::max(1, width)), height_(std::max(1, height)), path_(std::move(path)) {}
 
 Texture::Texture(const Pixmap& pixmap)
-    : width_(std::max(1, pixmap.getWidth())), height_(std::max(1, pixmap.getHeight())) {}
+    : width_(std::max(1, pixmap.getWidth())),
+      height_(std::max(1, pixmap.getHeight())),
+      pixels_(pixmap.pixels()) {}
 
 TextureRegion::TextureRegion(std::shared_ptr<Texture> texture)
     : texture_(std::move(texture)),
@@ -381,12 +388,248 @@ void ExtendViewport::update(int screenW, int screenH, bool centerCamera) {
     Viewport::update(screenW, screenH, centerCamera);
 }
 
-void SpriteBatch::begin() { drawing_ = true; }
+namespace {
+std::atomic<void*> gActiveSdlRenderer{nullptr};
+
+#if defined(UNCIV_USE_SDL2) && !defined(UNCIV_HEADLESS)
+// Compact 3x5 bitmap glyphs for printable ASCII 32..95 (uppercase/digits/symbols)
+// used for crisp zero-dependency UI text rendering on SDL_Renderer.
+const std::uint16_t* glyphBits3x5(char rawCh) {
+    static const std::uint16_t kSpace = 0x0000;
+    static const std::uint16_t kTable[64] = {
+        0x0000, // ' '
+        0x2220, // '!'
+        0x5500, // '"'
+        0x5F5F, // '#'
+        0x7637, // '$'
+        0x5125, // '%'
+        0x2525, // '&'
+        0x2200, // '\''
+        0x1221, // '('
+        0x4224, // ')'
+        0x5250, // '*'
+        0x0272, // '+'
+        0x0002, // ','
+        0x0070, // '-'
+        0x0002, // '.'
+        0x1124, // '/'
+        0x7557, // '0'
+        0x2627, // '1'
+        0x7174, // '2'
+        0x7171, // '3'
+        0x5571, // '4'
+        0x7471, // '5'
+        0x7475, // '6'
+        0x7122, // '7'
+        0x7575, // '8'
+        0x7571, // '9'
+        0x0202, // ':'
+        0x0206, // ';'
+        0x1242, // '<'
+        0x0707, // '='
+        0x4212, // '>'
+        0x7120, // '?'
+        0x7574, // '@'
+        0x2575, // 'A'
+        0x6565, // 'B'
+        0x7447, // 'C'
+        0x6556, // 'D'
+        0x7464, // 'E'
+        0x7464, // 'F'
+        0x7457, // 'G'
+        0x5575, // 'H'
+        0x7227, // 'I'
+        0x1117, // 'J'
+        0x5655, // 'K'
+        0x4447, // 'L'
+        0x5755, // 'M'
+        0x7555, // 'N'
+        0x7557, // 'O'
+        0x7574, // 'P'
+        0x7571, // 'Q'
+        0x7565, // 'R'
+        0x7471, // 'S'
+        0x7222, // 'T'
+        0x5557, // 'U'
+        0x5552, // 'V'
+        0x5575, // 'W'
+        0x5225, // 'X'
+        0x5522, // 'Y'
+        0x7127, // 'Z'
+        0x6446, // '['
+        0x4211, // '\\'
+        0x3113, // ']'
+        0x2500, // '^'
+        0x0007  // '_'
+    };
+    unsigned char uc = static_cast<unsigned char>(rawCh);
+    if (uc >= 'a' && uc <= 'z') uc = static_cast<unsigned char>(uc - 'a' + 'A');
+    if (uc < 32 || uc > 95) return &kSpace;
+    return &kTable[uc - 32];
+}
+
+void sdlSetColor(SDL_Renderer* r, const Color& c) {
+    auto ch = [](float v) -> std::uint8_t {
+        return static_cast<std::uint8_t>(
+            MathUtils::clamp(static_cast<int>(std::lround(v * 255.0f)), 0, 255));
+    };
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(r, ch(c.r), ch(c.g), ch(c.b), ch(c.a));
+}
+
+int sdlOutputHeight(SDL_Renderer* r) {
+    int rw = 1280, rh = 720;
+    SDL_GetRendererOutputSize(r, &rw, &rh);
+    return rh;
+}
+#endif
+} // namespace
+
+void SpriteBatch::setActiveSdlRenderer(void* renderer) {
+    gActiveSdlRenderer.store(renderer, std::memory_order_release);
+}
+
+void* SpriteBatch::activeSdlRenderer() {
+    return gActiveSdlRenderer.load(std::memory_order_acquire);
+}
+
+void SpriteBatch::begin() {
+    drawing_ = true;
+    drawCalls_ = 0;
+}
+
 void SpriteBatch::end() { drawing_ = false; }
-void SpriteBatch::draw(const TextureRegion&, float, float, float, float,
-                       float, float, float, float, float) {}
-void SpriteBatch::draw(const NinePatch&, float, float, float, float) {}
-void SpriteBatch::drawRect(float, float, float, float, const Color&) {}
-void SpriteBatch::drawText(const BitmapFont&, const std::string&, float, float, const Color&) {}
+
+void SpriteBatch::draw(const TextureRegion& region, float x, float y, float w, float h,
+                       float, float, float scaleX, float scaleY, float) {
+    ++drawCalls_;
+#if defined(UNCIV_USE_SDL2) && !defined(UNCIV_HEADLESS)
+    auto* r = static_cast<SDL_Renderer*>(activeSdlRenderer());
+    if (!r) return;
+    const float dw = w * scaleX;
+    const float dh = h * scaleY;
+    const int outH = sdlOutputHeight(r);
+    SDL_Rect dst{
+        static_cast<int>(std::lround(x)),
+        static_cast<int>(std::lround(static_cast<float>(outH) - y - dh)),
+        std::max(1, static_cast<int>(std::lround(dw))),
+        std::max(1, static_cast<int>(std::lround(dh)))
+    };
+    const auto& tex = region.getTexture();
+    if (tex && tex->hasPixels() && tex->getWidth() > 0 && tex->getHeight() > 0) {
+        SDL_Texture* sdlTex = SDL_CreateTexture(
+            r, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC,
+            tex->getWidth(), tex->getHeight());
+        if (sdlTex) {
+            SDL_UpdateTexture(sdlTex, nullptr, tex->getPixels().data(), tex->getWidth() * 4);
+            SDL_SetTextureBlendMode(sdlTex, SDL_BLENDMODE_BLEND);
+            SDL_SetTextureColorMod(
+                sdlTex,
+                static_cast<std::uint8_t>(MathUtils::clamp(color_.r, 0.0f, 1.0f) * 255.0f),
+                static_cast<std::uint8_t>(MathUtils::clamp(color_.g, 0.0f, 1.0f) * 255.0f),
+                static_cast<std::uint8_t>(MathUtils::clamp(color_.b, 0.0f, 1.0f) * 255.0f));
+            SDL_SetTextureAlphaMod(
+                sdlTex,
+                static_cast<std::uint8_t>(MathUtils::clamp(color_.a, 0.0f, 1.0f) * 255.0f));
+            SDL_Rect src{region.getRegionX(), region.getRegionY(),
+                         std::max(1, region.getRegionWidth()),
+                         std::max(1, region.getRegionHeight())};
+            SDL_RenderCopy(r, sdlTex, &src, &dst);
+            SDL_DestroyTexture(sdlTex);
+            return;
+        }
+    }
+    sdlSetColor(r, color_);
+    SDL_RenderFillRect(r, &dst);
+#else
+    (void)region; (void)x; (void)y; (void)w; (void)h; (void)scaleX; (void)scaleY;
+#endif
+}
+
+void SpriteBatch::draw(const NinePatch& patch, float x, float y, float w, float h) {
+    ++drawCalls_;
+#if defined(UNCIV_USE_SDL2) && !defined(UNCIV_HEADLESS)
+    auto* r = static_cast<SDL_Renderer*>(activeSdlRenderer());
+    if (!r) return;
+    const Color tinted = Color(
+        color_.r * patch.getColor().r,
+        color_.g * patch.getColor().g,
+        color_.b * patch.getColor().b,
+        color_.a * patch.getColor().a);
+    const int outH = sdlOutputHeight(r);
+    SDL_Rect dst{
+        static_cast<int>(std::lround(x)),
+        static_cast<int>(std::lround(static_cast<float>(outH) - y - h)),
+        std::max(1, static_cast<int>(std::lround(w))),
+        std::max(1, static_cast<int>(std::lround(h)))
+    };
+    sdlSetColor(r, tinted);
+    SDL_RenderFillRect(r, &dst);
+    // Crisp 1px panel border matching LibGDX NinePatch framing.
+    Color border(std::min(1.0f, tinted.r + 0.25f),
+                 std::min(1.0f, tinted.g + 0.25f),
+                 std::min(1.0f, tinted.b + 0.25f),
+                 tinted.a);
+    sdlSetColor(r, border);
+    SDL_RenderDrawRect(r, &dst);
+#else
+    (void)patch; (void)x; (void)y; (void)w; (void)h;
+#endif
+}
+
+void SpriteBatch::drawRect(float x, float y, float w, float h, const Color& fill) {
+    ++drawCalls_;
+#if defined(UNCIV_USE_SDL2) && !defined(UNCIV_HEADLESS)
+    auto* r = static_cast<SDL_Renderer*>(activeSdlRenderer());
+    if (!r) return;
+    const int outH = sdlOutputHeight(r);
+    SDL_Rect dst{
+        static_cast<int>(std::lround(x)),
+        static_cast<int>(std::lround(static_cast<float>(outH) - y - h)),
+        std::max(1, static_cast<int>(std::lround(w))),
+        std::max(1, static_cast<int>(std::lround(h)))
+    };
+    sdlSetColor(r, fill);
+    SDL_RenderFillRect(r, &dst);
+#else
+    (void)x; (void)y; (void)w; (void)h; (void)fill;
+#endif
+}
+
+void SpriteBatch::drawText(const BitmapFont& font, const std::string& text, float x, float y,
+                           const Color& tint) {
+    ++drawCalls_;
+#if defined(UNCIV_USE_SDL2) && !defined(UNCIV_HEADLESS)
+    auto* r = static_cast<SDL_Renderer*>(activeSdlRenderer());
+    if (!r || text.empty()) return;
+    const int outH = sdlOutputHeight(r);
+    const int px = std::max(1, static_cast<int>(std::lround(font.getCapHeight() / 5.0f)));
+    const int advX = px * 4;
+    const int lineH = std::max(px * 6, static_cast<int>(std::lround(font.getLineHeight())));
+    sdlSetColor(r, tint);
+    int curX = static_cast<int>(std::lround(x));
+    int curY = static_cast<int>(std::lround(static_cast<float>(outH) - y));
+    for (char c : text) {
+        if (c == '\n') {
+            curX = static_cast<int>(std::lround(x));
+            curY += lineH;
+            continue;
+        }
+        const std::uint16_t bits = *glyphBits3x5(c);
+        for (int row = 0; row < 4; ++row) {
+            const int rowNib = (bits >> ((3 - row) * 4)) & 0xF;
+            for (int col = 0; col < 3; ++col) {
+                if ((rowNib >> (2 - col)) & 1) {
+                    SDL_Rect cell{curX + col * px, curY + row * px, px, px};
+                    SDL_RenderFillRect(r, &cell);
+                }
+            }
+        }
+        curX += advX;
+    }
+#else
+    (void)font; (void)text; (void)x; (void)y; (void)tint;
+#endif
+}
 
 } // namespace gdx

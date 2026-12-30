@@ -133,17 +133,20 @@ public:
     int getWidth() const { return width_; }
     int getHeight() const { return height_; }
     const std::string& path() const { return path_; }
+    const std::vector<std::uint8_t>& getPixels() const { return pixels_; }
+    bool hasPixels() const { return !pixels_.empty(); }
     void setFilter(TextureFilter minFilter, TextureFilter magFilter) {
         minFilter_ = minFilter; magFilter_ = magFilter;
     }
     void* nativeHandle() const { return nativeHandle_; }
     void setNativeHandle(void* handle) { nativeHandle_ = handle; }
-    void dispose() { nativeHandle_ = nullptr; }
+    void dispose() { nativeHandle_ = nullptr; pixels_.clear(); }
 
 private:
     int width_ = 1;
     int height_ = 1;
     std::string path_;
+    std::vector<std::uint8_t> pixels_;
     TextureFilter minFilter_ = TextureFilter::Linear;
     TextureFilter magFilter_ = TextureFilter::Linear;
     void* nativeHandle_ = nullptr;
@@ -331,10 +334,15 @@ public:
                   const Color& tint);
     void flush() {}
     void dispose() {}
+    int getDrawCalls() const { return drawCalls_; }
+    void resetDrawCalls() { drawCalls_ = 0; }
+    static void setActiveSdlRenderer(void* renderer);
+    static void* activeSdlRenderer();
 
 private:
     bool drawing_ = false;
     Color color_ = Color::WHITE;
+    int drawCalls_ = 0;
 };
 
 } // namespace gdx

@@ -4,6 +4,7 @@
 #include "gdx/Graphics.hpp"
 #include "gdx/Scene2D.hpp"
 #include "unciv/ForwardDecls.hpp"
+#include "unciv/ui/screens/basescreen/BaseScreen.hpp"
 
 #include <exception>
 #include <functional>
@@ -24,11 +25,10 @@ namespace unciv::ui::crashhandling {
  * only when copying the full report to the clipboard.
  *
  * Mirrors `com.unciv.ui.crashhandling.CrashScreen : BaseScreen()` 1:1,
- * inheriting `gdx::Screen` directly until `BaseScreen` is translated and
- * integrating with higher-layer UI widgets (`ToastPopup`, `ImageGetter`,
- * `SkinStrings`, `SoundPlayer`, `BaseScreen`) via `RuntimeHooks`.
+ * inheriting `BaseScreen` while preserving crash-safe rendering and integrating
+ * with `ToastPopup`, `ImageGetter`, `SkinStrings`, `SoundPlayer` via `RuntimeHooks`.
  */
-class CrashScreen : public gdx::Screen {
+class CrashScreen : public screens::basescreen::BaseScreen {
 public:
     /**
      * Runtime callbacks decoupling `CrashScreen` from not-yet-translated UI modules
@@ -104,14 +104,14 @@ public:
     const std::string& getLastScreenType() const noexcept { return lastScreenType_; }
 
     /** Underlying Scene2D stage owning the crash screen layout and toast overlays. */
-    gdx::Stage& getStage() noexcept { return *stage_; }
-    const gdx::Stage& getStage() const noexcept { return *stage_; }
-    std::shared_ptr<gdx::Stage> getStagePtr() const noexcept { return stage_; }
+    gdx::Stage& getStage() noexcept { return *stage; }
+    const gdx::Stage& getStage() const noexcept { return *stage; }
+    std::shared_ptr<gdx::Stage> getStagePtr() const noexcept { return stage; }
 
     /** Active UI skin used for labels and widgets on this screen. */
     const std::shared_ptr<gdx::Skin>& getSkin() const noexcept { return skin_; }
 
-    /** Root layout table added to `stage_`. */
+    /** Root layout table added to `stage`. */
     const std::shared_ptr<gdx::Table>& getLayoutTable() const noexcept { return layoutTable_; }
 
     /** Action buttons exposed for programmatic interaction, accessibility, and unit tests. */
@@ -209,7 +209,6 @@ private:
 
     std::string resolveLastScreenType() const;
 
-    std::shared_ptr<gdx::Stage> stage_;
     std::shared_ptr<gdx::Skin> skin_;
 
     std::string lastScreenType_;

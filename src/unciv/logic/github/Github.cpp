@@ -458,6 +458,18 @@ void Github::registerModCategoriesHooks() {
             }
             return resp->toMetadataTopicSearchResponse();
         });
+
+    auto hooks = Github::getRuntimeHooks();
+    if (!hooks.decodePixmapFromBytes) {
+        hooks.decodePixmapFromBytes =
+            [](const std::vector<std::uint8_t>& bytes) -> std::optional<gdx::Pixmap> {
+            if (const auto dims = parseImageDimensions(bytes); dims.has_value()) {
+                return gdx::Pixmap(dims->first, dims->second);
+            }
+            return std::nullopt;
+        };
+    }
+    Github::setRuntimeHooks(std::move(hooks));
 }
 
 void Github::setRuntimeHooks(RuntimeHooks hooks) {

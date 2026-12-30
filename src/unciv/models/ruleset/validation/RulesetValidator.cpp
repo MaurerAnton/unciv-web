@@ -1,7 +1,9 @@
 #include "unciv/models/ruleset/validation/RulesetValidator.hpp"
 
 #include "gdx/Gdx.hpp"
+#include "unciv/UncivGame.hpp"
 #include "unciv/json/UncivJson.hpp"
+#include "unciv/logic/files/UncivFiles.hpp"
 #include "unciv/models/metadata/BaseRuleset.hpp"
 #include "unciv/models/ruleset/Belief.hpp"
 #include "unciv/models/ruleset/Building.hpp"
@@ -333,7 +335,7 @@ float jsonFloatField(const nlohmann::json& obj, const char* key, float fallback)
     return fallback;
 }
 
-Ruleset::ErrorSeverity toRulesetErrorSeverity(RulesetErrorSeverity severity) noexcept {
+RulesetErrorSeverity toRulesetErrorSeverity(RulesetErrorSeverity severity) noexcept {
     switch (severity) {
         case RulesetErrorSeverity::OK:
             return Ruleset::ErrorSeverity::OK;
@@ -347,6 +349,96 @@ Ruleset::ErrorSeverity toRulesetErrorSeverity(RulesetErrorSeverity severity) noe
             return Ruleset::ErrorSeverity::Error;
     }
     return Ruleset::ErrorSeverity::Error;
+}
+
+std::vector<std::string> computeBuiltInFormattedLineUnsupportedReasons(
+    const nlohmann::json& line,
+    const RulesetValidator& validator,
+    const RulesetValidator::RuntimeHooks& hooks) {
+    if (!line.is_object()) {
+        return {};
+    }
+
+    constexpr int kDefaultSizeSentinel = std::numeric_limits<int>::min();
+    constexpr int kHeaderSizesCount = 9;
+
+    const std::string text = jsonStringField(line, "text");
+    const std::string link = jsonStringField(line, "link");
+    const std::string icon = jsonStringField(line, "icon");
+    const std::string extraImage = jsonStringField(line, "extraImage");
+    const float imageSize =
+        jsonFloatField(line, "imageSize", std::numeric_limits<float>::quiet_NaN());
+    const int size = jsonIntField(line, "size", kDefaultSizeSentinel);
+    const int header = jsonIntField(line, "header", 0);
+    const int indent = jsonIntField(line, "indent", 0);
+    const std::string color = jsonStringField(line, "color");
+    const bool separator = jsonBoolField(line, "separator", false);
+    const bool starred = jsonBoolField(line, "starred", false);
+    const bool iconCrossed = jsonBoolField(line, "iconCrossed", false);
+
+    const bool hasNormalContent = !text.empty() || !link.empty() || !icon.empty() ||
+                                  !color.empty() || size != kDefaultSizeSentinel ||
+                                  header != 0 || starred;
+    const bool isExternalLink = hasUrlProtocol(link);
+    const std::string& textToDisplay = (text.empty() && isExternalLink) ? link : text;
+
+    std::vector<std::string> reasons;
+    if (hasNormalContent && separator) {
+        reasons.emplace_back("separator and other options are incompatible");
+    }
+    if (!link.empty() && !(isValidInternalCivilopediaLink(link) || isExternalLink)) {
+        reasons.emplace_back(
+            "link is invalid - use internal category/name format or a https:// URL");
+    }
+    if (!icon.empty() && !isValidInternalCivilopediaLink(link)) {
+        reasons.emplace_back("icon is invalid - use internal category/name format");
+    }
+    if (header != 0 && size != kDefaultSizeSentinel) {
+        reasons.emplace_back("use either size or header but not both");
+    }
+    if (header < 0 || header >= kHeaderSizesCount) {
+        reasons.emplace_back("header should be in the range 1.." +
+                             std::to_string(kHeaderSizesCount - 1));
+    }
+    if (size != kDefaultSizeSentinel && (size < 1 || size > 100)) {
+        reasons.emplace_back("size is out of sensible range");
+    }
+    if (indent < 0 || indent > 100) {
+        reasons.emplace_back("indent is out of sensible range");
+    }
+    if (!color.empty()) {
+        if (!isFormattedLineColorValid(color)) {
+            reasons.emplace_back("unknown color \"" + color + "\"");
+        } else if (text.empty() && textToDisplay.empty() && !starred && !separator) {
+            reasons.emplace_back("color set but nothing to apply it to");
+        }
+    }
+    if (iconCrossed && link.empty() && icon.empty()) {
+        reasons.emplace_back("iconCrossed set without icon or link");
+    }
+    if (!extraImage.empty()) {
+        if (hasNormalContent || separator) {
+            reasons.emplace_back("extraImage and other options except imageSize are incompatible");
+        }
+        const bool existsInImageGetter =
+            (hooks.imageExists && hooks.imageExists(extraImage)) ||
+            (hooks.findExternalImage && hooks.findExternalImage(extraImage));
+        const bool existsInExtraImages = [&]() {
+            const gdx::FileHandle folder =
+                getRulesetFolderOrInternal(validator.getRuleset()).child("ExtraImages");
+            return folder.child(extraImage + ".png").exists() ||
+                   folder.child(extraImage + ".jpg").exists();
+        }();
+        if (!existsInImageGetter && !existsInExtraImages &&
+            !validator.uncachedImageExists(extraImage)) {
+            reasons.emplace_back(
+                "extraImage not found as either atlas texture or in ExtraImages folder");
+        }
+    }
+    if (!std::isnan(imageSize) && extraImage.empty()) {
+        reasons.emplace_back("imageSize is only valid for an extraImage");
+    }
+    return reasons;
 }
 
 } // namespace
@@ -434,6 +526,24 @@ void RulesetValidator::registerRuntimeHooks() {
         return converted;
     };
     Ruleset::setRuntimeHooks(std::move(rulesetHooks));
+
+    auto validatorHooks = RulesetValidator::getRuntimeHooks();
+    if (!validatorHooks.getModFolder) {
+        validatorHooks.getModFolder = [](std::string_view modName) -> std::optional<gdx::FileHandle> {
+            if (UncivGame::isCurrentInitialized() && UncivGame::current().files != nullptr) {
+                return UncivGame::current().files->getModFolder(std::string(modName));
+            }
+            return std::nullopt;
+        };
+    }
+    if (!validatorHooks.formattedLineUnsupportedReasons) {
+        validatorHooks.formattedLineUnsupportedReasons =
+            [](const nlohmann::json& line, const RulesetValidator& validator) {
+                const auto currentHooks = RulesetValidator::getRuntimeHooks();
+                return computeBuiltInFormattedLineUnsupportedReasons(line, validator, currentHooks);
+            };
+    }
+    RulesetValidator::setRuntimeHooks(std::move(validatorHooks));
 }
 
 void RulesetValidator::setRuntimeHooks(RuntimeHooks hooks) {

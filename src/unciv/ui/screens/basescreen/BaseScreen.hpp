@@ -218,6 +218,13 @@ public:
     const std::shared_ptr<UncivStage>& getStagePtr() const noexcept { return stage; }
 
     /**
+     * Returns the active `gdx::Stage` for input/screen-reader/a11y integration hooks.
+     * Derived adapters wrapping standalone `gdx::Screen` subclasses override this to expose
+     * the wrapped screen's stage rather than the empty forwarding stage.
+     */
+    virtual gdx::Stage* getActiveStagePtr() const noexcept { return stage.get(); }
+
+    /**
      * Hook allowing derived screens to supply a key shortcut vetoer that can exclude parts
      * of the Stage Actor hierarchy from the search. Only called if no `Popup` is active.
      */

@@ -188,6 +188,15 @@ void MapParameters::registerIntegrationHooks() {
         return std::make_pair(params.mods, params.baseRuleset);
     };
     models::ruleset::RulesetCache::setRuntimeHooks(std::move(cacheHooks));
+
+    auto mapParamsHooks = MapParameters::getRuntimeHooks();
+    if (!mapParamsHooks.safeValueOfMapResourceSetting) {
+        mapParamsHooks.safeValueOfMapResourceSetting =
+            [](std::string_view label) -> mapgenerator::MapResourceSetting {
+            return mapgenerator::MapResourceSettingUtil::safeValueOf(label);
+        };
+    }
+    MapParameters::setRuntimeHooks(std::move(mapParamsHooks));
 }
 
 MapParameters::MapParameters()

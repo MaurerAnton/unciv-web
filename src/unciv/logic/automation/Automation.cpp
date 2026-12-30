@@ -2,6 +2,8 @@
 
 #include "unciv/logic/GameInfo.hpp"
 #include "unciv/logic/automation/Timers.hpp"
+#include "unciv/view/CivView.hpp"
+#include "unciv/view/ForeignCivView.hpp"
 #include "unciv/logic/city/CityConstructions.hpp"
 #include "unciv/logic/city/managers/CityPopulationManager.hpp"
 #include "unciv/logic/civilization/CivRankingHistory.hpp"
@@ -996,6 +998,23 @@ void Automation::registerRuntimeHooks() {
             };
             City::setRuntimeHooks(std::move(cityHooks));
         }
+    }
+
+    // Wire view-unwrapping hooks for Automation view overloads
+    {
+        auto hooks = Automation::getRuntimeHooks();
+        if (!hooks.getCivViewCiv) {
+            hooks.getCivViewCiv = [](const view::CivView& civView) -> const Civilization* {
+                return &civView.getCiv();
+            };
+        }
+        if (!hooks.getForeignCivViewCiv) {
+            hooks.getForeignCivViewCiv =
+                [](const view::ForeignCivView& civView) -> const Civilization* {
+                return &civView.getCiv();
+            };
+        }
+        Automation::setRuntimeHooks(std::move(hooks));
     }
 }
 

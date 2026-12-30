@@ -7,16 +7,26 @@
 #include "unciv/logic/automation/Timers.hpp"
 #include "unciv/logic/automation/city/ConstructionAutomation.hpp"
 #include "unciv/logic/automation/civilization/AlertPopupAutomation.hpp"
+#include "unciv/logic/automation/civilization/AutomationCache.hpp"
 #include "unciv/logic/automation/civilization/BarbarianAutomation.hpp"
 #include "unciv/logic/automation/civilization/DeclareWarPlanEvaluator.hpp"
+#include "unciv/logic/automation/civilization/DeclareWarTargetAutomation.hpp"
 #include "unciv/logic/automation/civilization/DiplomacyAutomation.hpp"
 #include "unciv/logic/automation/civilization/MotivationToAttackAutomation.hpp"
 #include "unciv/logic/automation/civilization/ReligionAutomation.hpp"
 #include "unciv/logic/automation/civilization/ThreatManager.hpp"
 #include "unciv/logic/automation/civilization/TradeAutomation.hpp"
 #include "unciv/logic/automation/civilization/UseGoldAutomation.hpp"
+#include "unciv/logic/automation/unit/CityLocationTileRanker.hpp"
 #include "unciv/logic/automation/unit/CivilianUnitAutomation.hpp"
 #include "unciv/logic/automation/unit/EspionageAutomation.hpp"
+#include "unciv/logic/automation/unit/ReligiousUnitAutomation.hpp"
+#include "unciv/logic/automation/unit/RoadBetweenCitiesAutomation.hpp"
+#include "unciv/logic/automation/unit/UnitAutomation.hpp"
+#include "unciv/logic/map/MapPathing.hpp"
+#include "unciv/logic/map/pathingmap/PathingMap.hpp"
+#include "unciv/view/CivView.hpp"
+#include "unciv/view/ForeignCivView.hpp"
 #include "unciv/logic/battle/AttackableTile.hpp"
 #include "unciv/logic/battle/Battle.hpp"
 #include "unciv/logic/battle/BattleDamage.hpp"
@@ -71,6 +81,7 @@
 #include <limits>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <stdexcept>
 #include <unordered_set>
 #include <vector>
@@ -382,6 +393,190 @@ void NextTurnAutomation::registerRuntimeHooks() {
             };
         }
         automation::city::ConstructionAutomation::setRuntimeHooks(std::move(hooks));
+    }
+
+    // Wire NextTurnAutomation own hooks (tryBombardEnemy and view unwrapping)
+    {
+        auto hooks = NextTurnAutomation::getRuntimeHooks();
+        if (!hooks.tryBombardEnemy) {
+            hooks.tryBombardEnemy = [](logic::city::City& city) {
+                return automation::unit::UnitAutomation::tryBombardEnemy(city);
+            };
+        }
+        if (!hooks.getCivViewCiv) {
+            hooks.getCivViewCiv = [](view::CivView& civView) -> logic::civilization::Civilization* {
+                return &civView.getCiv();
+            };
+        }
+        if (!hooks.getCivViewCivConst) {
+            hooks.getCivViewCivConst =
+                [](const view::CivView& civView) -> const logic::civilization::Civilization* {
+                return &civView.getCiv();
+            };
+        }
+        if (!hooks.getForeignCivViewCiv) {
+            hooks.getForeignCivViewCiv =
+                [](const view::ForeignCivView& civView) -> const logic::civilization::Civilization* {
+                return &civView.getCiv();
+            };
+        }
+        NextTurnAutomation::setRuntimeHooks(std::move(hooks));
+    }
+
+    // Wire view-unwrapping hooks across remaining automation subsystems
+    {
+        auto hooks = AlertPopupAutomation::getRuntimeHooks();
+        if (!hooks.getCivViewCiv) {
+            hooks.getCivViewCiv = [](view::CivView& civView) -> logic::civilization::Civilization* {
+                return &civView.getCiv();
+            };
+        }
+        AlertPopupAutomation::setRuntimeHooks(std::move(hooks));
+    }
+    {
+        auto hooks = DeclareWarTargetAutomation::getRuntimeHooks();
+        if (!hooks.getCivViewCiv) {
+            hooks.getCivViewCiv = [](view::CivView& civView) -> logic::civilization::Civilization* {
+                return &civView.getCiv();
+            };
+        }
+        DeclareWarTargetAutomation::setRuntimeHooks(std::move(hooks));
+    }
+    {
+        auto hooks = DiplomacyAutomation::getRuntimeHooks();
+        if (!hooks.getCivViewCiv) {
+            hooks.getCivViewCiv = [](view::CivView& civView) -> logic::civilization::Civilization* {
+                return &civView.getCiv();
+            };
+        }
+        if (!hooks.getCivViewCivConst) {
+            hooks.getCivViewCivConst =
+                [](const view::CivView& civView) -> const logic::civilization::Civilization* {
+                return &civView.getCiv();
+            };
+        }
+        DiplomacyAutomation::setRuntimeHooks(std::move(hooks));
+    }
+    {
+        auto hooks = MotivationToAttackAutomation::getRuntimeHooks();
+        if (!hooks.getForeignCivViewCiv) {
+            hooks.getForeignCivViewCiv =
+                [](const view::ForeignCivView& civView) -> const logic::civilization::Civilization* {
+                return &civView.getCiv();
+            };
+        }
+        MotivationToAttackAutomation::setRuntimeHooks(std::move(hooks));
+    }
+    {
+        auto hooks = ThreatManager::getRuntimeHooks();
+        if (!hooks.getCivViewCiv) {
+            hooks.getCivViewCiv =
+                [](const view::CivView& civView) -> const logic::civilization::Civilization* {
+                return &civView.getCiv();
+            };
+        }
+        ThreatManager::setRuntimeHooks(std::move(hooks));
+    }
+    {
+        auto hooks = UseGoldAutomation::getRuntimeHooks();
+        if (!hooks.getCivViewCiv) {
+            hooks.getCivViewCiv = [](view::CivView& civView) -> logic::civilization::Civilization* {
+                return &civView.getCiv();
+            };
+        }
+        UseGoldAutomation::setRuntimeHooks(std::move(hooks));
+    }
+
+    // Wire unit-level automation helpers
+    {
+        auto hooks = automation::unit::CityLocationTileRanker::getRuntimeHooks();
+        if (!hooks.rankStatsValue) {
+            hooks.rankStatsValue = [](const models::stats::Stats& stats,
+                                      const logic::civilization::Civilization& civ) {
+                return Automation::rankStatsValue(stats, civ);
+            };
+        }
+        automation::unit::CityLocationTileRanker::setRuntimeHooks(std::move(hooks));
+    }
+    {
+        auto hooks = automation::unit::ReligiousUnitAutomation::getRuntimeHooks();
+        if (!hooks.threatAssessment) {
+            hooks.threatAssessment = [](const logic::civilization::Civilization& assessor,
+                                        const logic::civilization::Civilization& assessed) {
+                return ThreatLevelUtil::ordinal(Automation::threatAssessment(assessor, assessed));
+            };
+        }
+        if (!hooks.tryEnterOwnClosestCity) {
+            hooks.tryEnterOwnClosestCity = [](map::mapunit::MapUnit& unit) {
+                return automation::unit::UnitAutomation::tryEnterOwnClosestCity(unit);
+            };
+        }
+        automation::unit::ReligiousUnitAutomation::setRuntimeHooks(std::move(hooks));
+    }
+    {
+        auto hooks = automation::unit::RoadBetweenCitiesAutomation::getRuntimeHooks();
+        if (!hooks.getNeighboringOwnCities) {
+            hooks.getNeighboringOwnCities = [](AutomationCache& cache,
+                                               const logic::city::City& city,
+                                               int maxDistance) {
+                return cache.getNeighboringOwnCities(city, maxDistance);
+            };
+        }
+        if (!hooks.getRoadPath) {
+            hooks.getRoadPath = [](AutomationCache& cache,
+                                   const logic::civilization::Civilization& civ,
+                                   map::tile::Tile& startTile,
+                                   map::tile::Tile& destination)
+                -> std::optional<std::vector<map::tile::Tile*>> {
+                if (UncivGame::isCurrentInitialized() &&
+                    UncivGame::current().settings.useAStarPathfinding) {
+                    auto pm = cache.roadPathingCache.getOrCreate(civ, startTile);
+                    return pm ? pm->getShortestPath(destination) : std::nullopt;
+                }
+                if (startTile.zeroBasedIndex < destination.zeroBasedIndex) {
+                    return map::MapPathing::getRoadPath(civ, startTile, destination);
+                }
+                return map::MapPathing::getRoadPath(civ, destination, startTile);
+            };
+        }
+        if (!hooks.getRoadPathToAny) {
+            hooks.getRoadPathToAny =
+                [](AutomationCache& cache,
+                   const logic::civilization::Civilization& civ,
+                   map::tile::Tile& startTile,
+                   const std::unordered_set<map::tile::Tile*>& destinations,
+                   int maxBfsReachPadding) -> std::optional<std::vector<map::tile::Tile*>> {
+                if (destinations.empty()) {
+                    return std::nullopt;
+                }
+                int minDistance = std::numeric_limits<int>::max();
+                for (const auto* dest : destinations) {
+                    if (dest != nullptr) {
+                        const int dist = dest->aerialDistanceTo(startTile);
+                        if (dist < minDistance) {
+                            minDistance = dist;
+                        }
+                    }
+                }
+                if (minDistance == std::numeric_limits<int>::max()) {
+                    return std::nullopt;
+                }
+                auto pm = cache.roadPathingCache.getOrCreate(civ, startTile);
+                if (!pm) {
+                    return std::nullopt;
+                }
+                map::tile::Tile* target = pm->bfsUntilMatchingTile(
+                    maxBfsReachPadding + minDistance,
+                    [&destinations](map::tile::Tile& tile, map::pathingmap::RouteNode) {
+                        return destinations.find(&tile) != destinations.end();
+                    });
+                if (target == nullptr) {
+                    return std::nullopt;
+                }
+                return pm->getShortestPath(*target);
+            };
+        }
+        automation::unit::RoadBetweenCitiesAutomation::setRuntimeHooks(std::move(hooks));
     }
 }
 

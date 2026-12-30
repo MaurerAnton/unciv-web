@@ -1,31 +1,108 @@
 #include "unciv/ui/screens/basescreen/BaseScreen.hpp"
 
 #include "gdx/FilesAndNet.hpp"
+#include "gdx/Gdx.hpp"
 #include "gdx/KotlinCompat.hpp"
+#include "unciv/Constants.hpp"
 #include "unciv/GUI.hpp"
 #include "unciv/logic/GameInfo.hpp"
+#include "unciv/logic/event/EventBus.hpp"
+#include "unciv/models/UncivSound.hpp"
 #include "unciv/models/metadata/BaseRuleset.hpp"
 #include "unciv/models/metadata/GameSettings.hpp"
+#include "unciv/models/ruleset/Ruleset.hpp"
 #include "unciv/models/ruleset/RulesetCache.hpp"
 #include "unciv/screenreader/ScreenReaderController.hpp"
+#include "unciv/ui/audio/MusicController.hpp"
+#include "unciv/ui/audio/MusicMood.hpp"
+#include "unciv/ui/audio/MusicTrackChooserFlags.hpp"
+#include "unciv/ui/audio/SoundPlayer.hpp"
+#include "unciv/ui/components/InputDisabling.hpp"
+#include "unciv/ui/components/UncivTooltip.hpp"
+#include "unciv/ui/components/extensions/MusicControls.hpp"
 #include "unciv/ui/components/extensions/Scene2dExtensions.hpp"
+#include "unciv/ui/components/fonts/DiacriticSupport.hpp"
+#include "unciv/ui/components/fonts/FontFamilyData.hpp"
+#include "unciv/ui/components/fonts/FontImplementation.hpp"
+#include "unciv/ui/components/fonts/FontRulesetIcons.hpp"
 #include "unciv/ui/components/fonts/Fonts.hpp"
 #include "unciv/ui/components/input/ActivationExtensions.hpp"
+#include "unciv/ui/components/input/ActorAttachments.hpp"
+#include "unciv/ui/components/input/KeyCharAndCode.hpp"
+#include "unciv/ui/components/input/KeyboardBinding.hpp"
+#include "unciv/ui/components/input/KeyboardBindings.hpp"
+#include "unciv/ui/components/input/VirtualMouseButtonKeys.hpp"
+#include "unciv/ui/components/tilegroups/TileSetStrings.hpp"
+#include "unciv/ui/components/widgets/ColorMarkupLabel.hpp"
+#include "unciv/ui/components/widgets/IconCircleButton.hpp"
+#include "unciv/ui/components/widgets/IconCircleGroup.hpp"
+#include "unciv/ui/components/widgets/TextFieldWithFixes.hpp"
+#include "unciv/ui/components/widgets/UncivSlider.hpp"
+#include "unciv/ui/components/widgets/UncivTextField.hpp"
+#include "unciv/ui/components/widgets/WrappableLabel.hpp"
 #include "unciv/ui/crashhandling/CrashScreen.hpp"
 #include "unciv/ui/images/IconTextButton.hpp"
 #include "unciv/ui/images/ImageGetter.hpp"
+#include "unciv/ui/images/Portrait.hpp"
+#include "unciv/ui/objectdescriptions/BaseUnitDescriptions.hpp"
+#include "unciv/ui/objectdescriptions/BuildingDescriptions.hpp"
+#include "unciv/ui/objectdescriptions/ImprovementDescriptions.hpp"
+#include "unciv/ui/objectdescriptions/NationDescriptions.hpp"
+#include "unciv/ui/objectdescriptions/ResourceDescriptions.hpp"
+#include "unciv/ui/objectdescriptions/TechnologyDescriptions.hpp"
+#include "unciv/ui/popups/AskNumberPopup.hpp"
+#include "unciv/ui/popups/AuthPopup.hpp"
+#include "unciv/ui/popups/ConfirmPopup.hpp"
+#include "unciv/ui/popups/LoadingPopup.hpp"
+#include "unciv/ui/popups/Popup.hpp"
+#include "unciv/ui/popups/ToastPopup.hpp"
+#include "unciv/ui/popups/options/AboutTab.hpp"
+#include "unciv/ui/popups/options/OptionsPopup.hpp"
+#include "unciv/ui/popups/options/OptionsPopupHelpers.hpp"
+#include "unciv/ui/popups/options/OptionsPopupPages.hpp"
+#include "unciv/ui/screens/GameStartScreen.hpp"
+#include "unciv/ui/screens/LanguagePickerScreen.hpp"
+#include "unciv/ui/screens/LoadingScreen.hpp"
+#include "unciv/ui/screens/UniqueBuilderScreen.hpp"
 #include "unciv/ui/screens/basescreen/FontLodBiasBatch.hpp"
+#include "unciv/ui/screens/cityscreen/CityScreen.hpp"
+#include "unciv/ui/screens/civilopediascreen/CivilopediaImageGetters.hpp"
+#include "unciv/ui/screens/civilopediascreen/CivilopediaScreen.hpp"
+#include "unciv/ui/screens/civilopediascreen/FormattedLine.hpp"
+#include "unciv/ui/screens/civilopediascreen/MarkupRenderer.hpp"
+#include "unciv/ui/screens/espionage/EspionageScreen.hpp"
 #include "unciv/ui/screens/mainmenuscreen/MainMenuScreen.hpp"
+#include "unciv/ui/screens/mapeditorscreen/EditorMapHolder.hpp"
+#include "unciv/ui/screens/mapeditorscreen/MapEditorScreen.hpp"
+#include "unciv/ui/screens/modmanager/ModManagementScreen.hpp"
+#include "unciv/ui/screens/multiplayerscreens/AddMultiplayerGameScreen.hpp"
+#include "unciv/ui/screens/multiplayerscreens/MultiplayerScreen.hpp"
+#include "unciv/ui/screens/multiplayerscreens/ViewFriendsListScreen.hpp"
+#include "unciv/ui/screens/newgamescreen/NewGameScreen.hpp"
+#include "unciv/ui/screens/pickerscreens/CityRenamePopup.hpp"
+#include "unciv/ui/screens/pickerscreens/TechPickerScreen.hpp"
+#include "unciv/ui/screens/savescreens/LoadGameScreen.hpp"
+#include "unciv/ui/screens/savescreens/LoadOrSaveScreen.hpp"
+#include "unciv/ui/screens/savescreens/QuickSave.hpp"
+#include "unciv/ui/screens/worldscreen/WorldScreen.hpp"
 #include "unciv/utils/DebugUtils.hpp"
+#include "unciv/utils/Log.hpp"
 
 #include <algorithm>
+#include <array>
+#include <atomic>
+#include <cstdint>
 #include <exception>
+#include <functional>
 #include <mutex>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
+#include <string>
 #include <typeindex>
 #include <typeinfo>
 #include <utility>
+#include <vector>
 
 namespace unciv::ui::screens::basescreen {
 
@@ -629,6 +706,17 @@ void BaseScreen::openCivilopedia(const models::ruleset::Ruleset& ruleset, const 
 // ============================================================================
 
 void BaseScreen::registerRuntimeHooks() {
+    static thread_local bool inRegistration = false;
+    if (inRegistration) {
+        return;
+    }
+    struct ReentrancyGuard {
+        bool& flag;
+        ~ReentrancyGuard() { flag = false; }
+    };
+    inRegistration = true;
+    ReentrancyGuard guard{inRegistration};
+
     // 1. UncivGame::RuntimeHooks
     {
         auto hooks = UncivGame::getRuntimeHooks();
@@ -659,7 +747,7 @@ void BaseScreen::registerRuntimeHooks() {
         }
         if (!hooks.getScreenStage) {
             hooks.getScreenStage = [](BaseScreen& screen) -> gdx::Stage* {
-                return screen.getStagePtr().get();
+                return screen.getActiveStagePtr();
             };
         }
         if (!hooks.disposeBaseScreen) {
@@ -685,6 +773,130 @@ void BaseScreen::registerRuntimeHooks() {
         if (!hooks.describeBaseScreen) {
             hooks.describeBaseScreen = [](const BaseScreen& screen) {
                 return std::string(typeid(screen).name());
+            };
+        }
+        if (!hooks.createCrashScreen) {
+            hooks.createCrashScreen = [](std::exception_ptr ex)
+                -> std::shared_ptr<BaseScreen> {
+                return std::make_shared<crashhandling::CrashScreen>(std::move(ex));
+            };
+        }
+        if (!hooks.createMusicController) {
+            hooks.createMusicController = []() {
+                return std::make_shared<audio::MusicController>();
+            };
+        }
+        if (!hooks.chooseMusicTrack) {
+            hooks.chooseMusicTrack = [](audio::MusicController& mc,
+                                        const std::vector<std::string>& suffixes,
+                                        const std::vector<std::string>& flagNames) {
+                audio::MusicTrackChooserFlagSet flags = audio::MusicTrackChooserFlagSet::noneOf();
+                for (const auto& flagName : flagNames) {
+                    if (flagName == "PrefixMustMatch") {
+                        flags.add(audio::MusicTrackChooserFlags::PrefixMustMatch);
+                    } else if (flagName == "SuffixMustMatch") {
+                        flags.add(audio::MusicTrackChooserFlags::SuffixMustMatch);
+                    } else if (flagName == "SlowFade") {
+                        flags.add(audio::MusicTrackChooserFlags::SlowFade);
+                    } else if (flagName == "PlaySingle") {
+                        flags.add(audio::MusicTrackChooserFlags::PlaySingle);
+                    } else if (flagName == "PlayDefaultFile") {
+                        flags.add(audio::MusicTrackChooserFlags::PlayDefaultFile);
+                    }
+                }
+                mc.chooseTrack(suffixes, flags);
+            };
+        }
+        if (!hooks.setMusicModList) {
+            hooks.setMusicModList = [](audio::MusicController& mc,
+                                       const gdx::OrderedSet<std::string>& mods) {
+                mc.setModList(mods);
+            };
+        }
+        if (!hooks.pauseMusic) {
+            hooks.pauseMusic = [](audio::MusicController& mc) {
+                mc.pause();
+            };
+        }
+        if (!hooks.resumeMusicFromShutdown) {
+            hooks.resumeMusicFromShutdown = [](audio::MusicController& mc) {
+                mc.resumeFromShutdown();
+            };
+        }
+        if (!hooks.gracefulShutdownMusic) {
+            hooks.gracefulShutdownMusic = [](audio::MusicController& mc) {
+                mc.gracefulShutdown();
+            };
+        }
+        if (!hooks.clearSoundPlayerCache) {
+            hooks.clearSoundPlayerCache = []() {
+                audio::SoundPlayer::clearCache();
+            };
+        }
+        if (!hooks.disableInput) {
+            hooks.disableInput = []() -> gdx::InputProcessor* {
+                return components::InputDisabling::disableInput();
+            };
+        }
+        if (!hooks.onScreenChangedInputProcessor) {
+            hooks.onScreenChangedInputProcessor =
+                [](const std::shared_ptr<BaseScreen>& screen)
+                    -> std::shared_ptr<gdx::InputProcessor> {
+                if (!screen) {
+                    return nullptr;
+                }
+                return screenreader::ScreenReaderController::onScreenChanged(
+                    screen->getStagePtr());
+            };
+        }
+        if (!hooks.showExitConfirmPopup) {
+            hooks.showExitConfirmPopup =
+                [](const std::shared_ptr<BaseScreen>& screen,
+                   const std::string& question,
+                   const std::string& confirmText,
+                   std::function<void()> restoreDefault,
+                   std::function<void()> action,
+                   bool force) {
+                    if (!screen) {
+                        return;
+                    }
+                    auto popup = std::make_shared<popups::ConfirmPopup>(
+                        *screen,
+                        question,
+                        confirmText,
+                        false,
+                        std::move(restoreDefault),
+                        std::move(action));
+                    popup->open(force);
+                };
+        }
+        if (!hooks.getLoadExceptionMessage) {
+            hooks.getLoadExceptionMessage = [](std::exception_ptr ex) {
+                return screens::savescreens::LoadOrSaveScreen::getLoadExceptionMessage(
+                           std::move(ex))
+                    .first;
+            };
+        }
+        if (!hooks.showMessagePopup) {
+            hooks.showMessagePopup = [](const std::shared_ptr<BaseScreen>& screen,
+                                        const std::string& message) {
+                if (!screen) {
+                    return;
+                }
+                auto popup = std::make_shared<popups::Popup>(*screen);
+                popup->addGoodSizedLabel(message).row();
+                popup->addCloseButton();
+                popup->open(true);
+            };
+        }
+        if (!hooks.getGcCount) {
+            hooks.getGcCount = []() -> std::optional<int> {
+                return std::nullopt;
+            };
+        }
+        if (!hooks.enumerateRunningThreadNames) {
+            hooks.enumerateRunningThreadNames = []() -> std::vector<std::string> {
+                return {"main"};
             };
         }
         UncivGame::setRuntimeHooks(std::move(hooks));
@@ -785,6 +997,30 @@ void BaseScreen::registerRuntimeHooks() {
 
     // 7. MipmappedFontTexture::RuntimeHooks
     TextureArraySpriteBatch::registerMipmappedFontTextureHook();
+
+    // 8. Wire all font, image, input, object-description, and screen registrars
+    images::ImageGetter::registerRuntimeHooks();
+    components::fonts::FontRulesetIcons::registerRuntimeHooks();
+    components::fonts::DiacriticSupport::registerRuntimeHooks();
+    components::input::ActorAttachments::registerScreenReaderBridge();
+    components::input::KeyCharAndCode::registerJsonSerializer();
+    components::input::KeyboardBindingUtil::registerTranslationProvider();
+    objectdescriptions::BaseUnitDescriptions::registerModelHooks();
+    objectdescriptions::BuildingDescriptions::registerModelHooks();
+    objectdescriptions::ImprovementDescriptions::registerModelHooks();
+    objectdescriptions::NationDescriptions::registerModelHooks();
+    objectdescriptions::ResourceDescriptions::registerModelHooks();
+    objectdescriptions::TechnologyDescriptions::registerModelHooks();
+    screens::mainmenuscreen::MainMenuScreen::registerRuntimeHooks();
+    screens::GameStartScreen::registerRuntimeHooks();
+    screens::LanguagePickerScreen::registerRuntimeHooks();
+    screens::LoadingScreen::registerRuntimeHooks();
+    screens::UniqueBuilderScreen::registerRuntimeHooks();
+    screens::espionage::EspionageScreen::registerRuntimeHooks();
+    screens::pickerscreens::CityRenamePopup::registerRuntimeHooks();
+    screens::pickerscreens::TechPickerScreen::registerRuntimeHooks();
+    screens::worldscreen::WorldScreen::registerRuntimeHooks();
+    screens::cityscreen::CityScreen::registerRuntimeHooks();
 }
 
 void BaseScreen::setRuntimeHooks(RuntimeHooks hooks) {

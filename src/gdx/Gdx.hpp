@@ -25,6 +25,7 @@ public:
     void postRunnable(std::function<void()> runnable);
     void drainRunnables();
     void exit() { shouldExit_ = true; }
+    void resetExit() { shouldExit_ = false; }
     bool shouldExit() const { return shouldExit_; }
     Clipboard& getClipboard() { return clipboard_; }
     Preferences& getPreferences(const std::string& name);

@@ -117,7 +117,7 @@ jobs:
         shell: pwsh
         run: cmake --build build-full --config RelWithDebInfo --parallel
 
-      - name: Run full C++20 unit tests
+      - name: Run full C++20 unit tests and desktop CLI smoke check
         shell: bash
         run: |
           if [ -f build-full/src/unciv/unciv_full_tests ]; then
@@ -125,7 +125,16 @@ jobs:
           elif [ -f build-full/src/unciv/RelWithDebInfo/unciv_full_tests.exe ]; then
             ./build-full/src/unciv/RelWithDebInfo/unciv_full_tests.exe
           else
-            echo "No unciv_full_tests target yet (scaffolding phase)."
+            echo "unciv_full_tests binary not found" >&2
+            exit 1
+          fi
+          if [ -f build-full/src/unciv/unciv_desktop ]; then
+            ./build-full/src/unciv/unciv_desktop --version
+          elif [ -f build-full/src/unciv/RelWithDebInfo/unciv_desktop.exe ]; then
+            ./build-full/src/unciv/RelWithDebInfo/unciv_desktop.exe --version
+          else
+            echo "unciv_desktop binary not found" >&2
+            exit 1
           fi
 
   build-wasm:

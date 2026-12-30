@@ -1,103 +1,174 @@
 #include <cassert>
 #include <iostream>
+#include <memory>
+#include <stdexcept>
 #include <string>
 
 #include "gdx/Gdx.hpp"
-#include "unciv/logic/event/EventBus.hpp"
-#include "unciv/models/Counter.hpp"
-#include "unciv/models/ImmutableColor.hpp"
-#include "unciv/models/ModConstants.hpp"
-#include "unciv/models/metadata/GameSettings.hpp"
-#include "unciv/models/metadata/LocaleCode.hpp"
+#include "gdx/Graphics.hpp"
+#include "unciv/Constants.hpp"
+#include "unciv/GUI.hpp"
+#include "unciv/UncivGame.hpp"
+#include "unciv/json/UncivJson.hpp"
+#include "unciv/logic/GameInfo.hpp"
+#include "unciv/models/stats/GameResource.hpp"
 #include "unciv/models/stats/Stat.hpp"
 #include "unciv/models/stats/Stats.hpp"
-#include "unciv/models/translations/TranslationExtensions.hpp"
 #include "unciv/models/translations/Translations.hpp"
-#include "unciv/utils/LongPriorityQueue.hpp"
+#include "unciv/ui/crashhandling/CrashScreen.hpp"
+#include "unciv/ui/popups/Popup.hpp"
+#include "unciv/ui/screens/basescreen/BaseScreen.hpp"
+#include "unciv/utils/Log.hpp"
 
-struct TestPingEvent : public unciv::logic::event::Event {
-    int value = 0;
-    explicit TestPingEvent(int v) : value(v) {}
-};
+void runRulesetAndUniqueTests();
+void runMapBattleAndCityTests();
+void runDiplomacyAndSimulationTests();
+void runSerializationViewsAndUtilityTests();
+
+namespace {
+
+void runPhase1FoundationTests() {
+    using namespace unciv;
+    using namespace unciv::models::stats;
+    using namespace unciv::models::translations;
+
+    gdx::Gdx::initialize(/*headless=*/true);
+
+    std::cout << "[Foundation 1/6] Testing gdx::JsonParser lenient JSON parsing on upstream ruleset file..."
+              << std::endl;
+    auto buildingsFile = gdx::Gdx::files().internal("jsons/Civ V - Vanilla/Buildings.json");
+    assert(buildingsFile.exists() && "assets/jsons/Civ V - Vanilla/Buildings.json must exist");
+    auto parsed = gdx::JsonParser::parse(buildingsFile.readString());
+    assert(parsed.isArray() && parsed.size() > 50);
+
+    std::cout << "[Foundation 2/6] Testing Stats arithmetic and serialization..." << std::endl;
+    Stats s1(2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f);
+    Stats s2(1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f);
+    Stats sum = s1 + s2;
+    assert(sum.production == 3.0f);
+    assert(sum.food == 4.0f);
+    assert(sum.gold == 5.0f);
+    assert(sum.science == 6.0f);
+    assert(sum.culture == 7.0f);
+    assert(sum.happiness == 8.0f);
+    assert(sum.faith == 9.0f);
+    assert(sum.get(Stat::Gold) == 5.0f);
+
+    std::cout << "[Foundation 3/6] Testing Constants and Version..." << std::endl;
+    assert(std::string(Constants::settler) == "Settler");
+    assert(std::string(Constants::ocean) == "Ocean");
+    Version v("4.16.1", 1042);
+    assert(v.toNiceString() == "4.16.1 (Build 1042)");
+
+    std::cout << "[Foundation 4/6] Testing Translations placeholder extraction and loading..."
+              << std::endl;
+    auto placeholders = Translations::getPlaceholderParameters("Gain [100] [Gold] in [Rome]");
+    assert(placeholders.size() == 3);
+    assert(placeholders[0] == "100");
+    assert(placeholders[1] == "Gold");
+    assert(placeholders[2] == "Rome");
+    assert(Translations::getPlaceholderText("Gain [100] [Gold]") == "Gain [] []");
+
+    Translations translations;
+    translations.tryReadTranslationForCurrentLanguage("English");
+
+    std::cout << "[Foundation 5/6] Testing UncivGame and GUI lifecycle..." << std::endl;
+    UncivGame game(/*isConsoleMode=*/true);
+    UncivGame::setCurrent(&game);
+    assert(UncivGame::isCurrentInitialized());
+    assert(UncivGame::current().isConsoleMode());
+    assert(!GUI::isWorldLoaded());
+
+    std::cout << "[Foundation 6/6] Testing gdx::OrderedMap insertion order..." << std::endl;
+    gdx::OrderedMap<std::string, int> omap;
+    omap.put("third", 3);
+    omap.put("first", 1);
+    omap.put("second", 2);
+    assert(omap.size() == 3);
+    auto it = omap.begin();
+    assert(it->first == "third");
+    ++it;
+    assert(it->first == "first");
+    ++it;
+    assert(it->first == "second");
+
+    UncivGame::setCurrent(nullptr);
+    std::cout << "ALL 6 FOUNDATION TESTS PASSED!" << std::endl;
+}
+
+void runUiAndRuntimeWiringTests() {
+    using namespace unciv;
+    using namespace unciv::ui::screens::basescreen;
+    using namespace unciv::ui::crashhandling;
+
+    std::cout << "[UI/Wiring 1/4] Registering full engine + UI RuntimeHooks graph..." << std::endl;
+    gdx::Gdx::initialize(/*headless=*/true);
+    logic::GameInfo::registerRuntimeHooks();
+    BaseScreen::registerRuntimeHooks();
+
+    const auto gameHooks = UncivGame::getRuntimeHooks();
+    assert(static_cast<bool>(gameHooks.createCrashScreen));
+    assert(static_cast<bool>(gameHooks.createMusicController));
+    assert(static_cast<bool>(gameHooks.chooseMusicTrack));
+    assert(static_cast<bool>(gameHooks.clearSoundPlayerCache));
+    assert(static_cast<bool>(gameHooks.disableInput));
+    assert(static_cast<bool>(gameHooks.onScreenChangedInputProcessor));
+    assert(static_cast<bool>(gameHooks.showExitConfirmPopup));
+    assert(static_cast<bool>(gameHooks.getLoadExceptionMessage));
+    assert(static_cast<bool>(gameHooks.showMessagePopup));
+
+    std::cout << "[UI/Wiring 2/4] Verifying CrashScreen inherits BaseScreen and renders safely..."
+              << std::endl;
+    UncivGame game(/*isConsoleMode=*/true);
+    UncivGame::setCurrent(&game);
+    auto crashBase = gameHooks.createCrashScreen(
+        std::make_exception_ptr(std::runtime_error("synthetic crash test")));
+    assert(crashBase != nullptr);
+    auto crash = std::dynamic_pointer_cast<CrashScreen>(crashBase);
+    assert(crash != nullptr);
+    assert(crash->getLayoutTable() != nullptr);
+    assert(crash->getActiveStagePtr() != nullptr);
+    crash->render(0.016f);
+    crash->dispose();
+
+    std::cout << "[UI/Wiring 3/4] Verifying SpriteBatch headless draw-call accounting..."
+              << std::endl;
+    gdx::SpriteBatch batch;
+    batch.resetDrawCalls();
+    batch.begin();
+    batch.drawRect(0.0f, 0.0f, 64.0f, 32.0f, gdx::Color::WHITE);
+    batch.drawText(nullptr, "Unciv", 4.0f, 16.0f, gdx::Color::WHITE);
+    batch.end();
+    assert(batch.getDrawCalls() == 2);
+
+    std::cout << "[UI/Wiring 4/4] Verifying Popup construction and lifecycle..." << std::endl;
+    BaseScreen screen(BaseScreen::ConstructionOptions{/*isGameStartScreen=*/false,
+                                                      /*isCrashScreen=*/false});
+    auto popup = std::make_shared<ui::popups::Popup>(screen);
+    popup->addGoodSizedLabel("Parity check popup").row();
+    popup->addCloseButton();
+    popup->open(true);
+    popup->close();
+    screen.dispose();
+
+    UncivGame::setCurrent(nullptr);
+    std::cout << "ALL 4 UI & RUNTIME WIRING TESTS PASSED!" << std::endl;
+}
+
+} // namespace
 
 int main() {
-    gdx::Gdx::initialize(true);
-
-    std::cout << "[1/6] Testing gdx::JsonParser lenient JSON parsing on upstream ruleset file..." << std::endl;
-    {
-        auto fh = gdx::Gdx::files().internal("jsons/Civ V - Gods & Kings/Buildings.json");
-        assert(fh.exists());
-        auto parsed = gdx::JsonParser::parseFile(fh);
-        assert(parsed.is_array() && parsed.size() > 50);
+    try {
+        runPhase1FoundationTests();
+        runRulesetAndUniqueTests();
+        runMapBattleAndCityTests();
+        runDiplomacyAndSimulationTests();
+        runSerializationViewsAndUtilityTests();
+        runUiAndRuntimeWiringTests();
+    } catch (const std::exception& ex) {
+        std::cerr << "UNCAUGHT TEST EXCEPTION: " << ex.what() << std::endl;
+        return 1;
     }
-
-    std::cout << "[2/6] Testing unciv::models::stats::Stats..." << std::endl;
-    {
-        using namespace unciv::models::stats;
-        Stats a(2.0f, 3.0f, 1.0f);
-        Stats b(1.0f, 0.0f, 4.0f, 5.0f);
-        a.add(b);
-        assert(a.production == 3.0f);
-        assert(a.food == 3.0f);
-        assert(a.gold == 5.0f);
-        assert(a.science == 5.0f);
-        int nonZeroCount = 0;
-        for (const auto& pair : a) {
-            assert(pair.value != 0.0f);
-            ++nonZeroCount;
-        }
-        assert(nonZeroCount == 4);
-    }
-
-    std::cout << "[3/6] Testing unciv::models::Counter non-zero invariant..." << std::endl;
-    {
-        unciv::models::Counter<std::string> c;
-        c["Iron"] += 4;
-        c["Horses"] += 2;
-        assert(c["Iron"] == 4);
-        assert(c["Coal"] == 0);
-        assert(!c.contains("Coal"));
-        c["Iron"] -= 4;
-        assert(!c.contains("Iron"));
-        assert(c.sumValues() == 2);
-    }
-
-    std::cout << "[4/6] Testing unciv::utils::LongPriorityQueue..." << std::endl;
-    {
-        unciv::utils::LongPriorityQueue pq;
-        pq.add(30);
-        pq.add(10);
-        pq.add(20);
-        pq.add(5);
-        assert(pq.poll() == 5);
-        assert(pq.poll() == 10);
-        assert(pq.poll() == 20);
-        assert(pq.poll() == 30);
-        assert(pq.isEmpty());
-    }
-
-    std::cout << "[5/6] Testing unciv::logic::event::EventBus..." << std::endl;
-    {
-        int received = 0;
-        {
-            unciv::logic::event::EventReceiver rx;
-            rx.receive<TestPingEvent>([&](const TestPingEvent& ev) { received += ev.value; });
-            unciv::logic::event::EventBus::send(TestPingEvent(42));
-            assert(received == 42);
-        }
-        // Receiver destroyed -> unsubscribed cleanly.
-        unciv::logic::event::EventBus::send(TestPingEvent(10));
-        assert(received == 42);
-    }
-
-    std::cout << "[6/6] Testing unciv::models::translations & GameSettings..." << std::endl;
-    {
-        unciv::models::metadata::GameSettings settings;
-        assert(!settings.language.empty());
-        auto filled = unciv::models::translations::fillPlaceholders("Cost: [amount] Gold", {"150"});
-        assert(filled == "Cost: 150 Gold");
-    }
-
-    std::cout << "ALL 6 PHASE 1 FOUNDATION TESTS PASSED!" << std::endl;
+    std::cout << "=== ALL UNCIV FULL C++20 PARITY TEST SUITES PASSED ===" << std::endl;
     return 0;
 }

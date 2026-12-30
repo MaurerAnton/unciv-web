@@ -1,4 +1,75 @@
 #include "unciv/logic/GameInfo.hpp"
+#include "unciv/json/UncivJson.hpp"
+
+#include "gdx/Gdx.hpp"
+#include "unciv/logic/GameStarter.hpp"
+#include "unciv/logic/automation/Automation.hpp"
+#include "unciv/logic/automation/Timers.hpp"
+#include "unciv/logic/automation/city/ConstructionAutomation.hpp"
+#include "unciv/logic/automation/civilization/BarbarianManager.hpp"
+#include "unciv/logic/automation/civilization/NextTurnAutomation.hpp"
+#include "unciv/logic/automation/unit/UnitAutomation.hpp"
+#include "unciv/logic/automation/unit/WorkerAutomation.hpp"
+#include "unciv/logic/files/FileChooser.hpp"
+#include "unciv/logic/files/FileConversions.hpp"
+#include "unciv/logic/files/MapSaver.hpp"
+#include "unciv/logic/files/UncivFiles.hpp"
+#include "unciv/logic/github/Github.hpp"
+#include "unciv/logic/map/mapgenerator/MapResourceSetting.hpp"
+#include "unciv/logic/map/mapunit/actions/UnitActionModifiers.hpp"
+#include "unciv/logic/map/pathingmap/RouteNode.hpp"
+#include "unciv/logic/multiplayer/ApiVersion.hpp"
+#include "unciv/logic/multiplayer/Multiplayer.hpp"
+#include "unciv/logic/multiplayer/MultiplayerFiles.hpp"
+#include "unciv/logic/multiplayer/MultiplayerGamePreview.hpp"
+#include "unciv/logic/multiplayer/apiv2/ApiV2.hpp"
+#include "unciv/logic/multiplayer/apiv2/RawWebSocketSession.hpp"
+#include "unciv/logic/multiplayer/apiv2/UncivNetworkException.hpp"
+#include "unciv/logic/multiplayer/chat/ChatWebSocket.hpp"
+#include "unciv/logic/multiplayer/storage/ApiV2FileStorageEmulator.hpp"
+#include "unciv/logic/multiplayer/storage/MultiplayerServer.hpp"
+#include "unciv/logic/simulation/Simulation.hpp"
+#include "unciv/models/metadata/LocaleCode.hpp"
+#include "unciv/models/ruleset/GlobalUniques.hpp"
+#include "unciv/models/ruleset/Speed.hpp"
+#include "unciv/models/ruleset/nation/Difficulty.hpp"
+#include "unciv/models/ruleset/nation/Nation.hpp"
+#include "unciv/models/ruleset/tech/Era.hpp"
+#include "unciv/models/ruleset/tile/ResourceSupplyList.hpp"
+#include "unciv/models/ruleset/tile/Terrain.hpp"
+#include "unciv/models/ruleset/unique/TemporaryUnique.hpp"
+#include "unciv/models/ruleset/unique/UniqueTarget.hpp"
+#include "unciv/models/ruleset/unique/UniqueType.hpp"
+#include "unciv/models/ruleset/unit/Promotion.hpp"
+#include "unciv/models/ruleset/unit/UnitNameGroup.hpp"
+#include "unciv/models/translations/TranslationCache.hpp"
+#include "unciv/models/translations/Translations.hpp"
+#include "unciv/ui/audio/MusicController.hpp"
+#include "unciv/ui/audio/MusicMood.hpp"
+#include "unciv/ui/audio/MusicTrackChooserFlags.hpp"
+#include "unciv/ui/audio/SoundPlayer.hpp"
+#include "unciv/ui/components/MayaCalendar.hpp"
+#include "unciv/ui/components/fonts/FontRulesetIcons.hpp"
+#include "unciv/ui/images/ImageGetter.hpp"
+#include "unciv/ui/images/Portrait.hpp"
+#include "unciv/ui/objectdescriptions/BaseUnitDescriptions.hpp"
+#include "unciv/ui/objectdescriptions/BuildingDescriptions.hpp"
+#include "unciv/ui/objectdescriptions/FormattedLineListBuilder.hpp"
+#include "unciv/ui/objectdescriptions/ImprovementDescriptions.hpp"
+#include "unciv/ui/popups/ConfirmPopup.hpp"
+#include "unciv/ui/screens/basescreen/BaseScreen.hpp"
+#include "unciv/ui/screens/cityscreen/CityScreen.hpp"
+#include "unciv/ui/screens/diplomacyscreen/DiplomacyScreen.hpp"
+#include "unciv/ui/screens/pickerscreens/PolicyPickerScreen.hpp"
+#include "unciv/ui/screens/pickerscreens/PromotionPickerScreen.hpp"
+#include "unciv/ui/screens/worldscreen/WorldScreen.hpp"
+#include "unciv/ui/screens/worldscreen/worldmap/WorldMapHolder.hpp"
+#include "unciv/view/CityView.hpp"
+#include "unciv/view/CivView.hpp"
+#include "unciv/view/ForeignCivView.hpp"
+#include "unciv/view/GameView.hpp"
+#include "unciv/view/MapUnitView.hpp"
+#include "unciv/view/TileView.hpp"
 
 #include <algorithm>
 #include <array>
@@ -6,6 +77,9 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <exception>
+#include <iostream>
+#include <mutex>
 #include <stdexcept>
 #include <unordered_set>
 #include <utility>
@@ -68,6 +142,7 @@
 #include "unciv/logic/map/tile/TileHistory.hpp"
 #include "unciv/logic/trade/Trade.hpp"
 #include "unciv/logic/trade/TradeEvaluation.hpp"
+#include "unciv/logic/trade/TradeOffer.hpp"
 #include "unciv/logic/trade/TradeLogic.hpp"
 #include "unciv/models/Spy.hpp"
 #include "unciv/models/metadata/GameSettings.hpp"
@@ -120,10 +195,31 @@ GameInfo::RuntimeHooks& gameInfoHooksStorage() {
     return hooks;
 }
 
-std::mutex& registerHooksMutex() {
-    static std::mutex mutex;
+std::recursive_mutex& registerHooksMutex() {
+    static std::recursive_mutex mutex;
     return mutex;
 }
+
+thread_local int registerHooksDepth = 0;
+
+struct RegisterHooksReentrancyGuard {
+    bool active = false;
+
+    RegisterHooksReentrancyGuard() {
+        if (registerHooksDepth == 0) {
+            registerHooksDepth = 1;
+            active = true;
+        }
+    }
+
+    ~RegisterHooksReentrancyGuard() {
+        if (active) {
+            registerHooksDepth = 0;
+        }
+    }
+
+    explicit operator bool() const noexcept { return active; }
+};
 
 std::int64_t nowEpochMillis() {
     const auto now = std::chrono::system_clock::now();
@@ -357,6 +453,246 @@ std::shared_ptr<map::mapunit::MapUnit> createMapUnitForCiv(
     }
     unit->currentMovement = static_cast<float>(unit->getMaxMovement());
     return unit;
+}
+
+std::string resolveUniqueLinkForRuleset(const models::ruleset::Ruleset& rs,
+                                        const models::ruleset::unique::Unique& unique) {
+    using namespace models::ruleset;
+    using UniqueType = models::ruleset::unique::UniqueType;
+
+    const auto& explicitLinks = unique.getModifiers(UniqueType::CivilopediaLink);
+    if (!explicitLinks.empty() && !explicitLinks.front().params.empty()) {
+        return explicitLinks.front().params[0];
+    }
+
+    std::unordered_map<std::string, std::string> categoryByObject;
+    auto addValueMap = [&](const auto& orderedMap, const char* category) {
+        for (const auto& entry : orderedMap) {
+            if (!entry.second.isHiddenFromCivilopedia(rs)) {
+                categoryByObject[entry.first] = category;
+            }
+        }
+    };
+    auto addSharedPtrMap = [&](const auto& orderedMap, const char* category) {
+        for (const auto& entry : orderedMap) {
+            if (entry.second != nullptr && !entry.second->isHiddenFromCivilopedia(rs)) {
+                categoryByObject[entry.first] = category;
+            }
+        }
+    };
+
+    addValueMap(rs.tutorials, "Tutorial");
+    addValueMap(rs.beliefs, "Belief");
+    addValueMap(rs.difficulties, "Difficulty");
+    addValueMap(rs.unitPromotions, "Promotion");
+    addSharedPtrMap(rs.policies, "Policy");
+    addValueMap(rs.terrains, "Terrain");
+    addValueMap(rs.tileImprovements, "Improvement");
+    addValueMap(rs.tileResources, "Resource");
+    addValueMap(rs.nations, "Nation");
+
+    for (const auto& entry : rs.unitTypes) {
+        const auto& unitType = entry.second;
+        bool hidden = false;
+        for (const std::string& raw : unitType.uniques) {
+            const models::ruleset::unique::Unique parsed(
+                raw, models::ruleset::unique::UniqueTarget::UnitType, unitType.name);
+            if (parsed.type.has_value() && *parsed.type == UniqueType::HiddenFromCivilopedia) {
+                hidden = true;
+                break;
+            }
+        }
+        if (!hidden) {
+            categoryByObject[entry.first] = "UnitType";
+        }
+    }
+
+    addValueMap(rs.units, "Unit");
+    addSharedPtrMap(rs.technologies, "Technology");
+
+    for (const auto& entry : rs.buildings) {
+        const auto& building = entry.second;
+        if (building.type() == Building::BuildingType::Building &&
+            !building.isHiddenFromCivilopedia(rs)) {
+            categoryByObject[entry.first] = "Building";
+        }
+    }
+    for (const auto& entry : rs.buildings) {
+        const auto& building = entry.second;
+        const auto buildingType = building.type();
+        if ((buildingType == Building::BuildingType::Wonder ||
+             buildingType == Building::BuildingType::NationalWonder) &&
+            !building.isHiddenFromCivilopedia(rs)) {
+            categoryByObject[entry.first] = "Wonder";
+        }
+    }
+
+    addValueMap(rs.unitNameGroups, "UnitNameGroup");
+
+    auto lookup = [&](const std::string& parameter) -> std::string {
+        const auto it = categoryByObject.find(parameter);
+        if (it == categoryByObject.end()) {
+            return {};
+        }
+        return it->second + "/" + parameter;
+    };
+
+    for (const std::string& parameter : unique.params) {
+        if (std::string found = lookup(parameter); !found.empty()) {
+            return found;
+        }
+    }
+    for (const auto& modifier : unique.modifiers) {
+        for (const std::string& parameter : modifier.params) {
+            if (std::string found = lookup(parameter); !found.empty()) {
+                return found;
+            }
+        }
+    }
+    return {};
+}
+
+std::vector<nlohmann::json> buildNationUniqueBuildingLines(
+    const models::ruleset::nation::Nation& nation,
+    const models::ruleset::Ruleset& ruleset) {
+    using namespace ui::objectdescriptions;
+    return FormattedLineData::toJsonList(
+        FormattedLineListBuilder::buildCivilopediaText(ruleset, [&](FormattedLineListBuilder& builder) {
+            for (const auto& [bKey, building] : ruleset.buildings) {
+                (void)bKey;
+                if (!building.uniqueTo.has_value() || !nation.matchesFilter(*building.uniqueTo)) {
+                    continue;
+                }
+                if (building.isHiddenFromCivilopedia(ruleset)) {
+                    continue;
+                }
+                builder.separator();
+                builder.addText("{" + building.name + "} -", building.makeLink());
+                if (building.replaces.has_value() && ruleset.buildings.contains(*building.replaces)) {
+                    const models::ruleset::Building& originalBuilding =
+                        ruleset.buildings.at(*building.replaces);
+                    FormattedLineListBuilder::LineOverrides replacesOverrides;
+                    replacesOverrides.text = "Replaces [" + originalBuilding.name + "]";
+                    replacesOverrides.link = originalBuilding.makeLink();
+                    replacesOverrides.indent = 1;
+                    builder.add(replacesOverrides);
+                    BuildingDescriptions::addBuildingDifferences(builder, originalBuilding, building);
+                    builder.space();
+                } else if (building.replaces.has_value()) {
+                    FormattedLineListBuilder::LineOverrides missingOverrides;
+                    missingOverrides.text = "Replaces [" + *building.replaces +
+                                            "], which is not found in the ruleset!";
+                    missingOverrides.indent = 1;
+                    builder.add(missingOverrides);
+                } else {
+                    FormattedLineListBuilder::LineOverrides descOverrides;
+                    descOverrides.text = BuildingDescriptions::getShortDescription(building, true);
+                    descOverrides.indent = 1;
+                    builder.add(descOverrides);
+                }
+            }
+        }));
+}
+
+std::vector<nlohmann::json> buildNationUniqueUnitLines(
+    const models::ruleset::nation::Nation& nation,
+    const models::ruleset::Ruleset& ruleset) {
+    using namespace ui::objectdescriptions;
+    return FormattedLineData::toJsonList(
+        FormattedLineListBuilder::buildCivilopediaText(ruleset, [&](FormattedLineListBuilder& builder) {
+            for (const auto& [uKey, unit] : ruleset.units) {
+                (void)uKey;
+                if (unit.isHiddenFromCivilopedia(ruleset)) {
+                    continue;
+                }
+                if (!unit.uniqueTo.has_value() || !nation.matchesFilter(*unit.uniqueTo)) {
+                    continue;
+                }
+                builder.separator();
+                builder.addText("{" + unit.name + "} -", "Unit/" + unit.name);
+                if (unit.replaces.has_value() && ruleset.units.contains(*unit.replaces)) {
+                    const models::ruleset::unit::BaseUnit& originalUnit =
+                        ruleset.units.at(*unit.replaces);
+                    FormattedLineListBuilder::LineOverrides replacesOverrides;
+                    replacesOverrides.text = "Replaces [" + originalUnit.name + "]";
+                    replacesOverrides.link = "Unit/" + originalUnit.name;
+                    replacesOverrides.indent = 1;
+                    builder.add(replacesOverrides);
+                    if (unit.cost != originalUnit.cost) {
+                        FormattedLineListBuilder::LineOverrides costOverrides;
+                        costOverrides.text =
+                            models::translations::tr("{Cost} ") +
+                            models::translations::tr("[" + std::to_string(unit.cost) + "] vs [" +
+                                                     std::to_string(originalUnit.cost) + "]");
+                        costOverrides.indent = 1;
+                        builder.add(costOverrides);
+                    }
+                    BaseUnitDescriptions::addUnitDifferences(builder, ruleset, originalUnit, unit, true, 1);
+                } else if (unit.replaces.has_value()) {
+                    FormattedLineListBuilder::LineOverrides missingOverrides;
+                    missingOverrides.text = "Replaces [" + *unit.replaces +
+                                            "], which is not found in the ruleset!";
+                    missingOverrides.indent = 1;
+                    builder.add(missingOverrides);
+                } else {
+                    const auto unitLines =
+                        BaseUnitDescriptions::getBaseUnitCivilopediaTextLines(unit, ruleset);
+                    for (const auto& line : unitLines) {
+                        FormattedLineData::Overrides indentOverride;
+                        indentOverride.indent = line.indent + 1;
+                        builder.add(line.copy(indentOverride));
+                    }
+                }
+                builder.space();
+            }
+        }));
+}
+
+std::vector<nlohmann::json> buildNationUniqueImprovementLines(
+    const models::ruleset::nation::Nation& nation,
+    const models::ruleset::Ruleset& ruleset) {
+    using namespace ui::objectdescriptions;
+    return FormattedLineData::toJsonList(
+        FormattedLineListBuilder::buildCivilopediaText(ruleset, [&](FormattedLineListBuilder& builder) {
+            for (const auto& [impKey, improvement] : ruleset.tileImprovements) {
+                (void)impKey;
+                if (improvement.isHiddenFromCivilopedia(ruleset)) {
+                    continue;
+                }
+                if (!improvement.uniqueTo.has_value() || !nation.matchesFilter(*improvement.uniqueTo)) {
+                    continue;
+                }
+                builder.separator();
+                builder.addText(improvement.name, "Improvement/" + improvement.name);
+                {
+                    FormattedLineListBuilder::LineOverrides statsOverrides;
+                    statsOverrides.text = improvement.cloneStats().toString();
+                    statsOverrides.indent = 1;
+                    builder.add(statsOverrides);
+                }
+                if (improvement.replaces.has_value() &&
+                    ruleset.tileImprovements.contains(*improvement.replaces)) {
+                    const models::ruleset::tile::TileImprovement& originalImprovement =
+                        ruleset.tileImprovements.at(*improvement.replaces);
+                    FormattedLineListBuilder::LineOverrides replacesOverrides;
+                    replacesOverrides.text = "Replaces [" + originalImprovement.name + "]";
+                    replacesOverrides.link = originalImprovement.makeLink();
+                    replacesOverrides.indent = 1;
+                    builder.add(replacesOverrides);
+                    builder.add(ImprovementDescriptions::getDifferences(
+                        ruleset, originalImprovement, improvement));
+                    builder.space();
+                } else if (improvement.replaces.has_value()) {
+                    FormattedLineListBuilder::LineOverrides missingOverrides;
+                    missingOverrides.text = "Replaces [" + *improvement.replaces +
+                                            "], which is not found in the ruleset!";
+                    missingOverrides.indent = 1;
+                    builder.add(missingOverrides);
+                } else {
+                    builder.add(ImprovementDescriptions::getShortDescription(improvement, &ruleset));
+                }
+            }
+        }));
 }
 
 } // namespace
@@ -2136,10 +2472,28 @@ void GameInfo::resetRuntimeHooks() {
 }
 
 void GameInfo::registerRuntimeHooks() {
-    std::lock_guard<std::mutex> lock(registerHooksMutex());
+    RegisterHooksReentrancyGuard reentrancyGuard;
+    if (!reentrancyGuard) {
+        return;
+    }
+    std::lock_guard<std::recursive_mutex> lock(registerHooksMutex());
 
     // 1. Register lower-layer hook bundles first
     models::ruleset::Ruleset::registerRuntimeHooks();
+    models::ruleset::unique::CountablesUtil::registerRuntimeIntegration();
+    files::MapSaver::registerRuntimeHooks();
+    files::UncivFiles::registerRuntimeHooks();
+    multiplayer::Multiplayer::registerRuntimeHooks();
+    github::Github::registerModCategoriesHooks();
+    automation::Automation::registerRuntimeHooks();
+    automation::Timers::registerRuntimeHooks();
+    automation::city::ConstructionAutomation::registerRuntimeHooks();
+    automation::civilization::BarbarianManager::registerRuntimeHooks();
+    automation::civilization::NextTurnAutomation::registerRuntimeHooks();
+    automation::unit::UnitAutomation::registerRuntimeHooks();
+    automation::unit::WorkerAutomation::registerRuntimeHooks();
+    view::MapUnitView::registerRuntimeHooks();
+    view::TileView::registerRuntimeHooks();
     models::ruleset::unique::Conditionals::registerUniqueRuntimeHooks();
     models::ruleset::tech::Technology::registerTechColumnJsonHooks();
     models::ruleset::validation::ModCompatibility::registerConditionalsHooks();
@@ -2174,6 +2528,43 @@ void GameInfo::registerRuntimeHooks() {
     using Unique = models::ruleset::unique::Unique;
     using GameContext = models::ruleset::unique::GameContext;
     using Stat = models::stats::Stat;
+
+    // 1b. GameInfo::RuntimeHooks (preserve timeThis/autoPlay/BarbarianManager hooks)
+    {
+        auto h = GameInfo::getRuntimeHooks();
+        if (!h.getMultiplayerUserId) {
+            h.getMultiplayerUserId = []() -> std::string {
+                if (UncivGame::isCurrentInitialized()) {
+                    return UncivGame::current().settings.multiplayer.getUserId();
+                }
+                return {};
+            };
+        }
+        if (!h.localeCompare) {
+            h.localeCompare = [](std::string_view a, std::string_view b) -> int {
+                if (UncivGame::isCurrentInitialized()) {
+                    return GUI::getSettings().getCollatorFromLocale().compare(a, b);
+                }
+                const int cmp = a.compare(b);
+                return cmp < 0 ? -1 : (cmp > 0 ? 1 : 0);
+            };
+        }
+        if (!h.chooseNextTurnMusicTrack) {
+            h.chooseNextTurnMusicTrack = [](const std::string& civName, bool isAtWar) {
+                if (UncivGame::isCurrentInitialized()) {
+                    if (auto* g = UncivGame::currentOrNull();
+                        g != nullptr && g->musicController != nullptr) {
+                        std::vector<std::string> moods{
+                            ui::audio::MusicMood::peaceOrWar(isAtWar)};
+                        g->musicController->chooseTrack(
+                            civName, moods,
+                            ui::audio::MusicTrackChooserFlagsUtil::setNextTurn());
+                    }
+                }
+            };
+        }
+        GameInfo::setRuntimeHooks(std::move(h));
+    }
 
     // 2. Ruleset::RuntimeHooks (BackwardCompatibility::updateDeprecations)
     {
@@ -2306,6 +2697,11 @@ void GameInfo::registerRuntimeHooks() {
                 return std::max(techComplete, policyComplete);
             };
         }
+        if (!h.getGlobalUniqueSourceDescription) {
+            h.getGlobalUniqueSourceDescription = [](const Unique& unique) {
+                return models::ruleset::GlobalUniques::getUniqueSourceDescription(unique);
+            };
+        }
         Unique::setRuntimeHooks(std::move(h));
     }
     {
@@ -2317,6 +2713,14 @@ void GameInfo::registerRuntimeHooks() {
             h.getCurrentGameInfoOrNull = []() -> GameInfo* {
                 auto gi = UncivGame::getGameInfoOrNull();
                 return gi.get();
+            };
+        }
+        if (!h.getPersonalityMatchingUniques) {
+            h.getPersonalityMatchingUniques =
+                [](const models::ruleset::nation::Personality& personality,
+                   UniqueType ut,
+                   const GameContext& ctx) -> std::vector<const Unique*> {
+                return personality.getMatchingUniques(ut, ctx);
             };
         }
         models::ruleset::unique::IHasUniques::setRuntimeHooks(std::move(h));
@@ -2335,6 +2739,27 @@ void GameInfo::registerRuntimeHooks() {
         if (!h.getCivMatchingUniques) {
             h.getCivMatchingUniques = [](const Civ& civ, UniqueType ut, const GameContext& ctx) {
                 return civ.getMatchingUniques(ut, ctx);
+            };
+        }
+        if (!h.getCityLocalMatchingUniques) {
+            h.getCityLocalMatchingUniques =
+                [](const city::City& c, UniqueType ut, const GameContext& ctx) {
+                    return c.getLocalMatchingUniques(ut, ctx);
+                };
+        }
+        if (!h.getUniqueTypeName) {
+            h.getUniqueTypeName = [](UniqueType ut) -> std::string {
+                return models::ruleset::unique::UniqueTypeUtil::name(ut);
+            };
+        }
+        if (!h.uniqueConditionalsApply) {
+            h.uniqueConditionalsApply = [](const Unique& u, const GameContext& ctx) {
+                return u.conditionalsApply(ctx);
+            };
+        }
+        if (!h.uniqueGetMultiplier) {
+            h.uniqueGetMultiplier = [](const Unique& u, const GameContext& ctx) {
+                return u.getUniqueMultiplier(ctx);
             };
         }
         models::ruleset::unique::LocalUniqueCache::setRuntimeHooks(std::move(h));
@@ -2479,6 +2904,24 @@ void GameInfo::registerRuntimeHooks() {
                     return proj.hasContributionAbove(civ, pct);
                 };
         }
+        if (!h.getGameSettings) {
+            h.getGameSettings = []() -> const models::metadata::GameSettings* {
+                return UncivGame::isCurrentInitialized() ? &UncivGame::current().settings
+                                                        : nullptr;
+            };
+        }
+        if (!h.hasRulesetTileResource) {
+            h.hasRulesetTileResource = [](const models::ruleset::Ruleset& rs,
+                                          std::string_view name) {
+                return rs.tileResources.contains(std::string(name));
+            };
+        }
+        if (!h.hasRulesetTechnology) {
+            h.hasRulesetTechnology = [](const models::ruleset::Ruleset& rs,
+                                        std::string_view name) {
+                return rs.technologies.contains(std::string(name));
+            };
+        }
         models::ruleset::unique::Conditionals::setRuntimeHooks(std::move(h));
     }
 
@@ -2602,6 +3045,59 @@ void GameInfo::registerRuntimeHooks() {
         if (!h.tileMatchesFilter) {
             h.tileMatchesFilter = [](const map::tile::Tile& t, std::string_view f, const Civ* viewer) {
                 return t.matchesFilter(f, viewer);
+            };
+        }
+        if (!h.getBuildingName) {
+            h.getBuildingName = [](const models::ruleset::Building& b) { return b.name; };
+        }
+        if (!h.buildingMatchesFilter) {
+            h.buildingMatchesFilter = [](const models::ruleset::Building& b,
+                                         std::string_view filter,
+                                         const GameContext* state) {
+                return b.matchesFilter(filter, state);
+            };
+        }
+        if (!h.getTileResourceName) {
+            h.getTileResourceName = [](const models::ruleset::tile::TileResource& r) {
+                return r.name;
+            };
+        }
+        if (!h.tileResourceMatchesFilter) {
+            h.tileResourceMatchesFilter = [](const models::ruleset::tile::TileResource& r,
+                                             std::string_view filter,
+                                             const GameContext* state) {
+                return r.matchesFilter(filter, state);
+            };
+        }
+        if (!h.getCityCurrentStatPerTurn) {
+            h.getCityCurrentStatPerTurn = [](const city::City& c, Stat stat) {
+                return c.cityStats.currentCityStats.get(stat);
+            };
+        }
+        if (!h.getCityResourceGeneratedPerTurn) {
+            h.getCityResourceGeneratedPerTurn = [](const city::City& c,
+                                                   std::string_view resName) -> int {
+                const auto list = c.getResourcesGeneratedByCity();
+                for (const auto& entry : list.entries()) {
+                    if (entry.resource.name == resName) return entry.amount;
+                }
+                return 0;
+            };
+        }
+        if (!h.getCityBuiltBuildingNames) {
+            h.getCityBuiltBuildingNames = [](const city::City& c) -> std::unordered_set<std::string> {
+                return std::unordered_set<std::string>(c.cityConstructions.builtBuildings.begin(),
+                                                       c.cityConstructions.builtBuildings.end());
+            };
+        }
+        if (!h.getTileAirUnits) {
+            h.getTileAirUnits = [](const map::tile::Tile& t)
+                -> std::vector<const map::mapunit::MapUnit*> {
+                std::vector<const map::mapunit::MapUnit*> out;
+                for (const auto& u : t.airUnits) {
+                    if (u != nullptr) out.push_back(u.get());
+                }
+                return out;
             };
         }
         models::ruleset::unique::CountablesUtil::setRuntimeHooks(std::move(h));
@@ -3076,6 +3572,297 @@ void GameInfo::registerRuntimeHooks() {
         if (!h.getUnitCiv) {
             h.getUnitCiv = [](const map::mapunit::MapUnit* u) -> Civ* { return u ? u->civ : nullptr; };
         }
+        if (!h.getRulesetEvent) {
+            h.getRulesetEvent = [](const models::ruleset::Ruleset* rs,
+                                   const std::string& name) -> const models::ruleset::Event* {
+                return rs ? rs->events.getPtr(name) : nullptr;
+            };
+        }
+        if (!h.getRulesetPolicy) {
+            h.getRulesetPolicy = [](const models::ruleset::Ruleset* rs,
+                                    const std::string& name) -> const models::ruleset::Policy* {
+                if (!rs) return nullptr;
+                const auto* p = rs->policies.getPtr(name);
+                return (p != nullptr && *p != nullptr) ? p->get() : nullptr;
+            };
+        }
+        if (!h.getRulesetBelief) {
+            h.getRulesetBelief = [](const models::ruleset::Ruleset* rs,
+                                    const std::string& name) -> const models::ruleset::Belief* {
+                return rs ? rs->beliefs.getPtr(name) : nullptr;
+            };
+        }
+        if (!h.hasRulesetTechnology) {
+            h.hasRulesetTechnology = [](const models::ruleset::Ruleset* rs,
+                                        const std::string& techName) {
+                return rs != nullptr && rs->technologies.contains(techName);
+            };
+        }
+        if (!h.getRulesetTileResource) {
+            h.getRulesetTileResource =
+                [](const models::ruleset::Ruleset* rs,
+                   const std::string& name) -> const models::ruleset::tile::TileResource* {
+                return rs ? rs->tileResources.getPtr(name) : nullptr;
+            };
+        }
+        if (!h.getRulesetGameResource) {
+            h.getRulesetGameResource =
+                [](const models::ruleset::Ruleset* rs,
+                   const std::string& name) -> const models::stats::GameResource* {
+                return rs ? rs->getGameResource(name) : nullptr;
+            };
+        }
+        if (!h.hasRulesetPromotion) {
+            h.hasRulesetPromotion = [](const models::ruleset::Ruleset* rs,
+                                       const std::string& promotionName) {
+                return rs != nullptr && rs->unitPromotions.contains(promotionName);
+            };
+        }
+        if (!h.getRulesetUnitNameGroups) {
+            h.getRulesetUnitNameGroups =
+                [](const models::ruleset::Ruleset* rs)
+                -> std::vector<const models::ruleset::unit::UnitNameGroup*> {
+                std::vector<const models::ruleset::unit::UnitNameGroup*> out;
+                if (rs) {
+                    for (const auto& [k, g] : rs->unitNameGroups) {
+                        (void)k;
+                        out.push_back(&g);
+                    }
+                }
+                return out;
+            };
+        }
+        if (!h.getBaseUnitName) {
+            h.getBaseUnitName = [](const models::ruleset::unit::BaseUnit* u) -> std::string {
+                return u ? u->name : std::string{};
+            };
+        }
+        if (!h.isBaseUnitCityFounder) {
+            h.isBaseUnitCityFounder = [](const models::ruleset::unit::BaseUnit* u) {
+                return u != nullptr && u->isCityFounder();
+            };
+        }
+        if (!h.getPolicyName) {
+            h.getPolicyName = [](const models::ruleset::Policy* p) -> std::string {
+                return p ? p->name : std::string{};
+            };
+        }
+        if (!h.getTechName) {
+            h.getTechName = [](const models::ruleset::tech::Technology* t) -> std::string {
+                return t ? t->name : std::string{};
+            };
+        }
+        if (!h.techEraMatchesFilter) {
+            h.techEraMatchesFilter =
+                [](const models::ruleset::tech::Technology* t,
+                   const models::ruleset::Ruleset* rs,
+                   const std::string& eraFilter,
+                   const GameContext& state) {
+                if (!t || !rs) return false;
+                const auto* era = t->era(*rs);
+                return era != nullptr && era->matchesFilter(eraFilter, state, true);
+            };
+        }
+        if (!h.isTileResourceStockpiled) {
+            h.isTileResourceStockpiled = [](const models::ruleset::tile::TileResource* r) {
+                return r != nullptr && r->isStockpiled();
+            };
+        }
+        if (!h.isGameResourceStockpiled) {
+            h.isGameResourceStockpiled = [](const models::stats::GameResource* r) {
+                if (!r) return false;
+                if (!r->isTileResource()) return true;
+                return static_cast<const models::ruleset::tile::TileResource*>(r)->isStockpiled();
+            };
+        }
+        if (!h.tileResourceMatchesFilter) {
+            h.tileResourceMatchesFilter =
+                [](const models::ruleset::tile::TileResource* r, const std::string& filter) {
+                return r != nullptr && r->matchesFilter(filter, nullptr);
+            };
+        }
+        if (!h.getTileResourceTerrainsCanBeFoundOn) {
+            h.getTileResourceTerrainsCanBeFoundOn =
+                [](const models::ruleset::tile::TileResource* r) -> std::vector<std::string> {
+                return r ? r->terrainsCanBeFoundOn : std::vector<std::string>{};
+            };
+        }
+        if (!h.tileImprovementMatchesFilter) {
+            h.tileImprovementMatchesFilter =
+                [](const models::ruleset::tile::TileImprovement* imp, const std::string& filter) {
+                return imp != nullptr && imp->matchesFilter(filter, nullptr);
+            };
+        }
+        if (!h.getPromotionUnitTypes) {
+            h.getPromotionUnitTypes =
+                [](const models::ruleset::unit::Promotion* p) -> std::vector<std::string> {
+                return p ? p->unitTypes : std::vector<std::string>{};
+            };
+        }
+        if (!h.getBuildingName) {
+            h.getBuildingName = [](const models::ruleset::Building* b) -> std::string {
+                return b ? b->name : std::string{};
+            };
+        }
+        if (!h.buildingMatchesFilter) {
+            h.buildingMatchesFilter = [](const models::ruleset::Building* b,
+                                         const std::string& filter,
+                                         const GameContext& state) {
+                return b != nullptr && b->matchesFilter(filter, &state);
+            };
+        }
+        if (!h.isBuildingSellable) {
+            h.isBuildingSellable = [](const models::ruleset::Building* b) {
+                return b != nullptr && b->isSellable();
+            };
+        }
+        if (!h.getTerrainName) {
+            h.getTerrainName = [](const models::ruleset::tile::Terrain* t) -> std::string {
+                return t ? t->name : std::string{};
+            };
+        }
+        if (!h.terrainOccursOn) {
+            h.terrainOccursOn = [](const models::ruleset::tile::Terrain* t,
+                                   const std::string& terrainName) {
+                return t != nullptr &&
+                       std::find(t->occursOn.begin(), t->occursOn.end(), terrainName) !=
+                           t->occursOn.end();
+            };
+        }
+        if (!h.getUnitNameGroupName) {
+            h.getUnitNameGroupName =
+                [](const models::ruleset::unit::UnitNameGroup* g) -> std::string {
+                return g ? g->name : std::string{};
+            };
+        }
+        if (!h.unitNameGroupHasTagUnique) {
+            h.unitNameGroupHasTagUnique = [](const models::ruleset::unit::UnitNameGroup* g,
+                                             const std::string& tag,
+                                             const GameContext& state) {
+                return g != nullptr && g->hasTagUnique(tag, state);
+            };
+        }
+        if (!h.getUnitNameGroupMatchingUniques) {
+            h.getUnitNameGroupMatchingUniques =
+                [](const models::ruleset::unit::UnitNameGroup* g,
+                   UniqueType ut,
+                   const GameContext& state) -> std::vector<Unique> {
+                std::vector<Unique> out;
+                if (g) {
+                    for (const Unique* u : g->getMatchingUniques(ut, state)) {
+                        if (u != nullptr) out.push_back(*u);
+                    }
+                }
+                return out;
+            };
+        }
+        if (!h.getUnitNameGroupNames) {
+            h.getUnitNameGroupNames =
+                [](const models::ruleset::unit::UnitNameGroup* g) -> std::vector<std::string> {
+                return g ? g->unitNames : std::vector<std::string>{};
+            };
+        }
+        if (!h.getUnitNameGroupUniqueObjects) {
+            h.getUnitNameGroupUniqueObjects =
+                [](const models::ruleset::unit::UnitNameGroup* g) -> std::vector<Unique> {
+                return g ? g->uniqueObjects() : std::vector<Unique>{};
+            };
+        }
+        if (!h.getEventName) {
+            h.getEventName = [](const models::ruleset::Event* e) -> std::string {
+                return e ? e->name : std::string{};
+            };
+        }
+        if (!h.getEventPresentation) {
+            h.getEventPresentation =
+                [](const models::ruleset::Event* e) -> models::ruleset::unique::TriggerEventPresentation {
+                using P = models::ruleset::Event::Presentation;
+                using TP = models::ruleset::unique::TriggerEventPresentation;
+                if (!e) return TP::None;
+                switch (e->presentation) {
+                    case P::None: return TP::None;
+                    case P::Alert: return TP::Alert;
+                    case P::Floating: return TP::Floating;
+                }
+                return TP::None;
+            };
+        }
+        if (!h.getEventMatchingChoices) {
+            h.getEventMatchingChoices =
+                [](const models::ruleset::Event* e,
+                   const GameContext& ctx) -> std::optional<std::vector<const models::ruleset::EventChoice*>> {
+                return e ? e->getMatchingChoices(ctx) : std::nullopt;
+            };
+        }
+        if (!h.getEventChoiceWeightForAiDecision) {
+            h.getEventChoiceWeightForAiDecision =
+                [](const models::ruleset::EventChoice* c, const GameContext& ctx) -> float {
+                return c ? c->getWeightForAiDecision(ctx) : 1.0f;
+            };
+        }
+        if (!h.addCompletedTutorialTask) {
+            h.addCompletedTutorialTask = [](const std::string& tutorialTask) {
+                if (UncivGame::isCurrentInitialized()) {
+                    UncivGame::current().settings.addCompletedTutorialTask(tutorialTask);
+                }
+            };
+        }
+        if (!h.hasSound) {
+            h.hasSound = [](const models::UncivSound& sound) {
+                return ui::audio::SoundPlayer::get(sound).has_value();
+            };
+        }
+        if (!h.playSound) {
+            h.playSound = [](const models::UncivSound& sound) {
+                ui::audio::SoundPlayer::play(sound);
+            };
+        }
+        if (!h.chooseMusicTrack) {
+            h.chooseMusicTrack = [](const std::string& prefix,
+                                    const std::vector<std::string>& suffixes,
+                                    const gdx::OrderedSet<models::ruleset::unique::TriggerMusicTrackChooserFlag>& flags) {
+                ui::audio::MusicTrackChooserFlagSet chooserFlags;
+                for (const auto flag : flags) {
+                    switch (flag) {
+                        case models::ruleset::unique::TriggerMusicTrackChooserFlag::PrefixMustMatch:
+                            chooserFlags = chooserFlags | ui::audio::MusicTrackChooserFlags::PrefixMustMatch;
+                            break;
+                        case models::ruleset::unique::TriggerMusicTrackChooserFlag::SuffixMustMatch:
+                            chooserFlags = chooserFlags | ui::audio::MusicTrackChooserFlags::SuffixMustMatch;
+                            break;
+                        case models::ruleset::unique::TriggerMusicTrackChooserFlag::SlowFade:
+                            chooserFlags = chooserFlags | ui::audio::MusicTrackChooserFlags::SlowFade;
+                            break;
+                        case models::ruleset::unique::TriggerMusicTrackChooserFlag::PlaySingle:
+                            chooserFlags = chooserFlags | ui::audio::MusicTrackChooserFlags::PlaySingle;
+                            break;
+                        case models::ruleset::unique::TriggerMusicTrackChooserFlag::PlayDefaultFile:
+                            chooserFlags = chooserFlags | ui::audio::MusicTrackChooserFlags::PlayDefaultFile;
+                            break;
+                    }
+                }
+                if (UncivGame::isCurrentInitialized()) {
+                    if (auto* g = UncivGame::currentOrNull();
+                        g != nullptr && g->musicController != nullptr) {
+                        g->musicController->chooseTrack(prefix, suffixes, chooserFlags);
+                    }
+                }
+            };
+        }
+        if (!h.triggerNotificationEffectBeforeCause) {
+            h.triggerNotificationEffectBeforeCause = []() {
+                return models::translations::Translations::current()
+                    .triggerNotificationEffectBeforeCause(
+                        models::translations::TranslationCache::language());
+            };
+        }
+        if (!h.chooseGreatPersonForAI) {
+            h.chooseGreatPersonForAI = [](Civ* civ) {
+                if (civ != nullptr) {
+                    automation::civilization::NextTurnAutomation::chooseGreatPerson(*civ);
+                }
+            };
+        }
         models::ruleset::unique::UniqueTriggerActivation::setRuntimeHooks(std::move(h));
     }
     {
@@ -3265,6 +4052,36 @@ void GameInfo::registerRuntimeHooks() {
         if (!h.getTileOwner) {
             h.getTileOwner = [](const map::tile::Tile& t) -> const Civ* { return t.getOwner(); };
         }
+        if (!h.tileCanBuildImprovement) {
+            h.tileCanBuildImprovement = [](const map::tile::Tile& t,
+                                           const models::ruleset::tile::TileImprovement& imp,
+                                           const GameContext& ctx) {
+                return const_cast<map::tile::Tile&>(t)
+                    .improvementFunctions.canBuildImprovement(imp, ctx);
+            };
+        }
+        if (!h.getTileNearbyResourceInfo) {
+            h.getTileNearbyResourceInfo =
+                [](const map::tile::Tile& t) -> std::optional<models::ruleset::Building::TileNearbyResourceInfo> {
+                const auto* res = t.getTileResource();
+                if (!res) return std::nullopt;
+                const auto* imp = t.getUnpillagedTileImprovement();
+                models::ruleset::Building::TileNearbyResourceInfo info;
+                info.resourceName = res->name;
+                info.resourceType = res->resourceType;
+                info.hasUnpillagedImprovement = (imp != nullptr);
+                info.isCityCenter = t.isCityCenter();
+                info.isGreatImprovement = (imp != nullptr && imp->isGreatImprovement());
+                info.resourceImprovedByImprovement = (imp != nullptr && res->isImprovedBy(*imp));
+                info.owner = t.getOwner();
+                return info;
+            };
+        }
+        if (!h.resolveUniqueLink) {
+            h.resolveUniqueLink = [](const models::ruleset::Ruleset& rs, const Unique& u) {
+                return resolveUniqueLinkForRuleset(rs, u);
+            };
+        }
         models::ruleset::Building::setRuntimeHooks(std::move(h));
     }
 
@@ -3351,6 +4168,71 @@ void GameInfo::registerRuntimeHooks() {
                 return civ.units.addUnit(u, &city);
             };
         }
+        if (!h.canUnitEnterTile) {
+            h.canUnitEnterTile = [](const models::ruleset::unit::BaseUnit& baseUnit,
+                                    const city::City& city) {
+                auto bh = models::ruleset::unit::BaseUnit::getRuntimeHooks();
+                if (bh.createMapUnit && bh.canMapUnitMoveToCityCenter && city.civ != nullptr) {
+                    const auto fakeUnit = bh.createMapUnit(
+                        baseUnit, *city.civ, models::ruleset::unit::BaseUnit::NO_ID);
+                    if (fakeUnit != nullptr) {
+                        return bh.canMapUnitMoveToCityCenter(*fakeUnit, city);
+                    }
+                }
+                return true;
+            };
+        }
+        if (!h.getSubCategory) {
+            h.getSubCategory = [](const models::ruleset::Ruleset& rs,
+                                  const models::ruleset::unit::BaseUnit& baseUnit)
+                -> models::ruleset::unit::BaseUnitSubCategory {
+                if (baseUnit.requiredTech.has_value()) {
+                    const auto* ptr = rs.technologies.getPtr(*baseUnit.requiredTech);
+                    if (ptr != nullptr && *ptr != nullptr) {
+                        if (const auto* era = (*ptr)->era(rs); era != nullptr) {
+                            return models::ruleset::unit::BaseUnitSubCategory{era->eraNumber, era->name};
+                        }
+                    }
+                }
+                if (baseUnit.hasUnique(UniqueType::ReligiousUnit)) {
+                    return models::ruleset::unit::BaseUnitSubCategory{1001, "Religious"};
+                }
+                const auto onlyAvail =
+                    baseUnit.getMatchingUniques(UniqueType::OnlyAvailable,
+                                                GameContext::ignoreConditionalsContext());
+                if (!onlyAvail.empty() && onlyAvail.front() != nullptr &&
+                    onlyAvail.front()->hasModifier(UniqueType::ConditionalReligionEnabled)) {
+                    return models::ruleset::unit::BaseUnitSubCategory{1001, "Religious"};
+                }
+                if (baseUnit.isGreatPerson()) {
+                    return models::ruleset::unit::BaseUnitSubCategory{1000, "Great People"};
+                }
+                const bool limited =
+                    baseUnit.hasUnique(UniqueType::Unavailable,
+                                       GameContext::ignoreConditionalsContext()) ||
+                    baseUnit.hasUnique(UniqueType::OnlyAvailable,
+                                       GameContext::ignoreConditionalsContext());
+                if (limited || baseUnit.hasUnique(UniqueType::IndicatesCapital)) {
+                    return models::ruleset::unit::BaseUnitSubCategory{2000, "Other"};
+                }
+                if (!rs.eras.empty()) {
+                    const auto& firstEra = rs.eras.begin()->second;
+                    return models::ruleset::unit::BaseUnitSubCategory{firstEra.eraNumber, firstEra.name};
+                }
+                return models::ruleset::unit::BaseUnitSubCategory{0, ""};
+            };
+        }
+        if (!h.resolveUniqueLink) {
+            h.resolveUniqueLink = [](const models::ruleset::Ruleset& rs, const Unique& u) {
+                return resolveUniqueLinkForRuleset(rs, u);
+            };
+        }
+        if (!h.getGameSettings) {
+            h.getGameSettings = []() -> const models::metadata::GameSettings* {
+                return UncivGame::isCurrentInitialized() ? &UncivGame::current().settings
+                                                        : nullptr;
+            };
+        }
         models::ruleset::unit::BaseUnit::setRuntimeHooks(std::move(h));
     }
 
@@ -3388,6 +4270,11 @@ void GameInfo::registerRuntimeHooks() {
             };
         }
         if (!h.getCityCiv) h.getCityCiv = [](const city::City& c) -> const Civ* { return c.civ; };
+        if (!h.getCityEraBaseUnitBuyCost) {
+            h.getCityEraBaseUnitBuyCost = [](const city::City& c) -> int {
+                return c.civ ? c.civ->getEra().baseUnitBuyCost : 200;
+            };
+        }
         models::ruleset::unit::BaseUnitCost::setRuntimeHooks(std::move(h));
     }
 
@@ -3396,6 +4283,11 @@ void GameInfo::registerRuntimeHooks() {
         if (!h.getCityCiv) h.getCityCiv = [](const city::City& c) -> const Civ* { return c.civ; };
         if (!h.getGameInfoSpeedModifier) {
             h.getGameInfoSpeedModifier = [](const GameInfo& gi) { return gi.speed.modifier; };
+        }
+        if (!h.getCityEraBaseUnitBuyCost) {
+            h.getCityEraBaseUnitBuyCost = [](const city::City& c) -> int {
+                return c.civ ? c.civ->getEra().baseUnitBuyCost : 200;
+            };
         }
         models::ruleset::IConstruction::setRuntimeHooks(std::move(h));
     }
@@ -3439,6 +4331,11 @@ void GameInfo::registerRuntimeHooks() {
         }
         if (!h.getGameInfoRuleset) {
             h.getGameInfoRuleset = [](const GameInfo& gi) { return &gi.ruleset; };
+        }
+        if (!h.resolveUniqueLink) {
+            h.resolveUniqueLink = [](const models::ruleset::Ruleset& rs, const Unique& u) {
+                return resolveUniqueLinkForRuleset(rs, u);
+            };
         }
         models::ruleset::tech::Era::setRuntimeHooks(std::move(h));
     }
@@ -3571,6 +4468,19 @@ void GameInfo::registerRuntimeHooks() {
         if (!h.getCityFoundingCiv) {
             h.getCityFoundingCiv = [](const city::City& c) -> const Civ* {
                 return c.getFoundingCivObject();
+            };
+        }
+        if (!h.isCityOriginalCapital) {
+            h.isCityOriginalCapital = [](const city::City& c) { return c.isOriginalCapital; };
+        }
+        if (!h.isBuildingBuiltInCity) {
+            h.isBuildingBuiltInCity = [](const city::City& c, const std::string& buildingName) {
+                return c.cityConstructions.isBuilt(buildingName);
+            };
+        }
+        if (!h.createTextButton) {
+            h.createTextButton = [](const std::string& t, bool hideIcons) -> std::shared_ptr<gdx::TextButton> {
+                return std::make_shared<gdx::TextButton>(models::translations::tr(t, hideIcons));
             };
         }
         models::ruleset::Milestone::setRuntimeHooks(std::move(h));
@@ -3817,6 +4727,11 @@ void GameInfo::registerRuntimeHooks() {
                         icons);
                 };
         }
+        if (!h.getCityScience) {
+            h.getCityScience = [](const city::City& c) {
+                return c.cityStats.currentCityStats.science;
+            };
+        }
         models::Spy::setRuntimeHooks(std::move(h));
     }
 
@@ -3990,6 +4905,16 @@ void GameInfo::registerRuntimeHooks() {
                 u.assignOwner(civ, update);
             };
         }
+        if (!h.clearUndoCheckpoints) {
+            h.clearUndoCheckpoints = []() { GUI::clearUndoCheckpoints(); };
+        }
+        if (!h.addCompletedTutorialTask) {
+            h.addCompletedTutorialTask = [](const std::string& tutorialTask) {
+                if (UncivGame::isCurrentInitialized()) {
+                    UncivGame::current().settings.addCompletedTutorialTask(tutorialTask);
+                }
+            };
+        }
         map::tile::Tile::setRuntimeHooks(std::move(h));
     }
 
@@ -4059,7 +4984,24 @@ void GameInfo::registerRuntimeHooks() {
                 }
             };
         }
+        if (!h.setTileOwnerTransients) {
+            h.setTileOwnerTransients = [](map::tile::Tile& tile) { tile.setOwnerTransients(); };
+        }
         map::TileMap::setRuntimeHooks(std::move(h));
+    }
+
+    {
+        auto h = map::pathingmap::RouteNode::getRuntimeHooks();
+        if (!h.tileToString) {
+            h.tileToString = [](const map::tile::Tile& tile) { return tile.toString(); };
+        }
+        if (!h.getRelationshipLevelCount) {
+            h.getRelationshipLevelCount = []() -> std::int32_t {
+                return static_cast<std::int32_t>(
+                    civilization::diplomacy::RELATIONSHIP_LEVEL_COUNT);
+            };
+        }
+        map::pathingmap::RouteNode::setRuntimeHooks(std::move(h));
     }
 
     {
@@ -4068,6 +5010,29 @@ void GameInfo::registerRuntimeHooks() {
             h.civHasExplored = [](const Civ& c, const map::tile::Tile& t) { return c.hasExplored(t); };
         }
         if (!h.getCivState) h.getCivState = [](const Civ& c) { return c.state; };
+        if (!h.hasRoadConnection) {
+            h.hasRoadConnection = [](const map::tile::Tile& t, const Civ& c, bool mustBeUnpillaged) {
+                return t.hasRoadConnection(c, mustBeUnpillaged);
+            };
+        }
+        if (!h.hasRailroadConnection) {
+            h.hasRailroadConnection = [](const map::tile::Tile& t, bool mustBeUnpillaged) {
+                return t.hasRailroadConnection(mustBeUnpillaged);
+            };
+        }
+        if (!h.canCivPassThrough) {
+            h.canCivPassThrough = [](const map::tile::Tile& t, const Civ& c) {
+                return t.canCivPassThrough(c);
+            };
+        }
+        if (!h.canBuildImprovement) {
+            h.canBuildImprovement = [](const map::tile::Tile& t,
+                                       const models::ruleset::tile::TileImprovement& imp,
+                                       const GameContext& state) {
+                return const_cast<map::tile::Tile&>(t)
+                    .improvementFunctions.canBuildImprovement(imp, state);
+            };
+        }
         map::MapPathing::setRuntimeHooks(std::move(h));
     }
     {
@@ -4249,6 +5214,12 @@ void GameInfo::registerRuntimeHooks() {
                 };
         }
         if (!h.getCityCiv) h.getCityCiv = [](const city::City& c) { return c.civ; };
+        if (!h.getGameSettings) {
+            h.getGameSettings = []() -> const models::metadata::GameSettings* {
+                return UncivGame::isCurrentInitialized() ? &UncivGame::current().settings
+                                                        : nullptr;
+            };
+        }
         map::mapunit::MapUnit::setRuntimeHooks(std::move(h));
     }
 
@@ -4352,6 +5323,12 @@ void GameInfo::registerRuntimeHooks() {
                     return dm->isRelationshipLevelLT(level);
                 };
         }
+        if (!h.getGameSettings) {
+            h.getGameSettings = []() -> const models::metadata::GameSettings* {
+                return UncivGame::isCurrentInitialized() ? &UncivGame::current().settings
+                                                        : nullptr;
+            };
+        }
         map::mapunit::movement::UnitMovement::setRuntimeHooks(std::move(h));
     }
 
@@ -4387,6 +5364,11 @@ void GameInfo::registerRuntimeHooks() {
         if (!h.getCivName) h.getCivName = [](const Civ& c) { return c.civName; };
         if (!h.isMajorCiv) h.isMajorCiv = [](const Civ& c) { return c.isMajorCiv; };
         if (!h.isCityState) h.isCityState = [](const Civ& c) { return c.isCityState; };
+        if (!h.getCreatedWithVersion) {
+            h.getCreatedWithVersion = []() -> std::string {
+                return UncivGame::version().toSerializeString();
+            };
+        }
         map::mapgenerator::MapGenerator::setRuntimeHooks(std::move(h));
     }
     {
@@ -4589,7 +5571,36 @@ void GameInfo::registerRuntimeHooks() {
                 cs.questManager.militaryUnitKilledBy(killer, killed);
             };
         }
+        if (!h.getGameSettings) {
+            h.getGameSettings = []() -> const models::metadata::GameSettings* {
+                return UncivGame::isCurrentInitialized() ? &UncivGame::current().settings
+                                                        : nullptr;
+            };
+        }
+        if (!h.addCompletedTutorialTask) {
+            h.addCompletedTutorialTask = [](const std::string& tutorialTask) {
+                if (UncivGame::isCurrentInitialized()) {
+                    UncivGame::current().settings.addCompletedTutorialTask(tutorialTask);
+                }
+            };
+        }
         battle::Battle::setRuntimeHooks(std::move(h));
+    }
+
+    // 12b. ICombatant BattleRuntimeHooks
+    {
+        auto h = battle::ICombatant::getRuntimeHooks();
+        if (!h.getCivTechsResearchedCount) {
+            h.getCivTechsResearchedCount = [](const Civ& civ) -> std::size_t {
+                return civ.tech.techsResearched.size();
+            };
+        }
+        if (!h.getCivUnitById) {
+            h.getCivUnitById = [](const Civ& civ, int unitId) -> map::mapunit::MapUnit* {
+                return const_cast<Civ&>(civ).units.getUnitById(unitId);
+            };
+        }
+        battle::ICombatant::setRuntimeHooks(std::move(h));
     }
 
     // 13. City & city sub-manager RuntimeHooks
@@ -4968,6 +5979,15 @@ void GameInfo::registerRuntimeHooks() {
                 battle::Battle::destroyIfDefeated(conquered, conquering, loc);
             };
         }
+        if (!h.getGameSettings) {
+            h.getGameSettings = []() -> const models::metadata::GameSettings* {
+                return UncivGame::isCurrentInitialized() ? &UncivGame::current().settings
+                                                        : nullptr;
+            };
+        }
+        if (!h.setUpdateWorldOnNextRender) {
+            h.setUpdateWorldOnNextRender = []() { GUI::setUpdateWorldOnNextRender(); };
+        }
         city::City::setRuntimeHooks(std::move(h));
     }
 
@@ -5041,6 +6061,12 @@ void GameInfo::registerRuntimeHooks() {
                 }
                 return out;
             };
+        }
+        if (!h.getSpyCityOrNull) {
+            h.getSpyCityOrNull = [](const models::Spy& spy) { return spy.getCityOrNull(); };
+        }
+        if (!h.moveSpyTo) {
+            h.moveSpyTo = [](models::Spy& spy, city::City* dest) { spy.moveTo(dest); };
         }
         city::managers::CityEspionageManager::setRuntimeHooks(std::move(h));
     }
@@ -5188,6 +6214,18 @@ void GameInfo::registerRuntimeHooks() {
                 return rel.foundingCivPtr();
             };
         }
+        if (!h.getReligionName) {
+            h.getReligionName = [](const models::Religion& r) -> std::string { return r.name; };
+        }
+        if (!h.isReligionMajorReligion) {
+            h.isReligionMajorReligion = [](const models::Religion& r) { return r.isMajorReligion(); };
+        }
+        if (!h.getReligionFollowerBeliefUniqueMap) {
+            h.getReligionFollowerBeliefUniqueMap =
+                [](const models::Religion& r) -> const models::ruleset::unique::UniqueMap* {
+                return &r.followerBeliefUniqueMap;
+            };
+        }
         city::managers::CityReligionManager::setRuntimeHooks(std::move(h));
     }
 
@@ -5227,6 +6265,33 @@ void GameInfo::registerRuntimeHooks() {
             };
         }
         if (!h.getCityCiv) h.getCityCiv = [](const city::City& c) { return c.civ; };
+        if (!h.getCityLocalMatchingUniques) {
+            h.getCityLocalMatchingUniques = [](const city::City& c, UniqueType ut, const GameContext& ctx) {
+                return c.getLocalMatchingUniques(ut, ctx);
+            };
+        }
+        if (!h.getCityConstructionQueue) {
+            h.getCityConstructionQueue = [](const city::City& c) {
+                return c.cityConstructions.getConstructionQueue();
+            };
+        }
+        if (!h.getCityFreeBuildingsProvidedFromThisCity) {
+            h.getCityFreeBuildingsProvidedFromThisCity =
+                [](const city::City& c, const std::string& targetCityId) -> gdx::OrderedSet<std::string> {
+                const auto* p = c.cityConstructions.freeBuildingsProvidedFromThisCity.getPtr(targetCityId);
+                return p ? *p : gdx::OrderedSet<std::string>{};
+            };
+        }
+        if (!h.getCityCheapestStatBuilding) {
+            h.getCityCheapestStatBuilding = [](const city::City& c, Stat stat) {
+                return c.cityConstructions.cheapestStatBuilding(stat);
+            };
+        }
+        if (!h.isBuildingBuildableInCity) {
+            h.isBuildingBuildableInCity = [](const city::City& c, const models::ruleset::Building& b) {
+                return b.isBuildable(c.cityConstructions);
+            };
+        }
         civilization::CivConstructions::setRuntimeHooks(std::move(h));
     }
     {
@@ -5253,7 +6318,122 @@ void GameInfo::registerRuntimeHooks() {
         if (!h.isCivAtWarWith) {
             h.isCivAtWarWith = [](const Civ& a, const Civ& b) { return a.isAtWarWith(b); };
         }
+        if (!h.openCityScreen) {
+            h.openCityScreen = [](ui::screens::worldscreen::WorldScreen& ws, const map::HexCoord& cityLocation) {
+                if (!ws.gameInfo || !ws.selectedGameView) return;
+                const map::tile::Tile* tile = ws.gameInfo->tileMap.getOrNull(cityLocation);
+                if (!tile || !tile->getCity()) return;
+                auto cityView = ws.selectedGameView->getCityView(*tile->getCity());
+                if (cityView.isOwnedByViewer()) {
+                    GUI::pushScreen([cv = std::move(cityView)]() -> std::shared_ptr<ui::screens::basescreen::BaseScreen> {
+                        return std::make_shared<ui::screens::cityscreen::CityScreen>(cv);
+                    });
+                }
+            };
+        }
+        if (!h.getWorldScreenCivByName) {
+            h.getWorldScreenCivByName = [](ui::screens::worldscreen::WorldScreen& ws,
+                                           const std::string& name) -> Civ* {
+                return ws.gameInfo ? ws.gameInfo->getCivilizationOrNull(name) : nullptr;
+            };
+        }
+        if (!h.openDiplomacyScreen) {
+            h.openDiplomacyScreen = [](ui::screens::worldscreen::WorldScreen& ws,
+                                       Civilization& otherCiv,
+                                       bool showTrade) {
+                if (!ws.selectedGameView || !ws.selectedCiv) return;
+                auto civView = ws.selectedGameView->getCivView(*ws.selectedCiv);
+                const view::ForeignCivView foreignViewCopy =
+                    ws.selectedGameView->getForeignCivView(otherCiv);
+                GUI::pushScreen([cv = std::move(civView), fv = foreignViewCopy, showTrade]()
+                    -> std::shared_ptr<ui::screens::basescreen::BaseScreen> {
+                    return std::make_shared<ui::screens::diplomacyscreen::DiplomacyScreen>(
+                        cv, fv, std::nullopt, showTrade);
+                });
+            };
+        }
+        if (!h.openMayaLongCountPopup) {
+            h.openMayaLongCountPopup = [](ui::screens::worldscreen::WorldScreen& ws) {
+                if (ws.selectedCiv && ws.gameInfo) {
+                    ui::components::MayaCalendar::openPopup(ws, *ws.selectedCiv,
+                                                            ws.gameInfo->getYear());
+                }
+            };
+        }
+        if (!h.getWorldScreenSelectedCivUnitById) {
+            h.getWorldScreenSelectedCivUnitById =
+                [](ui::screens::worldscreen::WorldScreen& ws, int unitId) -> map::mapunit::MapUnit* {
+                return ws.selectedCiv ? ws.selectedCiv->units.getUnitById(unitId) : nullptr;
+            };
+        }
+        if (!h.getWorldScreenTileMap) {
+            h.getWorldScreenTileMap = [](ui::screens::worldscreen::WorldScreen& ws) -> map::TileMap* {
+                return ws.gameInfo ? &ws.gameInfo->tileMap : nullptr;
+            };
+        }
+        if (!h.openPromotionPicker) {
+            h.openPromotionPicker = [](ui::screens::worldscreen::WorldScreen& ws,
+                                       map::mapunit::MapUnit& unit) {
+                if (!ws.selectedGameView) return;
+                auto unitView = ws.selectedGameView->getMapUnitView(unit);
+                GUI::pushScreen([uv = std::move(unitView)]()
+                    -> std::shared_ptr<ui::screens::basescreen::BaseScreen> {
+                    return std::make_shared<ui::screens::pickerscreens::PromotionPickerScreen>(uv);
+                });
+            };
+        }
+        if (!h.openPolicyPicker) {
+            h.openPolicyPicker = [](ui::screens::worldscreen::WorldScreen& ws,
+                                    const std::optional<std::string>& select) {
+                if (!ws.selectedCiv) return;
+                Civ* civ = ws.selectedCiv;
+                const bool canChange = ws.canChangeState();
+                GUI::pushScreen([civ, canChange, select]()
+                    -> std::shared_ptr<ui::screens::basescreen::BaseScreen> {
+                    return std::make_shared<ui::screens::pickerscreens::PolicyPickerScreen>(
+                        *civ, canChange, select);
+                });
+            };
+        }
+        if (!h.openURI) {
+            h.openURI = [](const std::string& url) -> bool {
+                return gdx::Gdx::net().openURI(url);
+            };
+        }
         civilization::NotificationAction::setRuntimeHooks(std::move(h));
+    }
+    {
+        auto h = civilization::NotificationIcon::getRuntimeHooks();
+        if (!h.getTechIconPortrait) {
+            h.getTechIconPortrait = [](const std::string& techName,
+                                       float circleSize) -> std::shared_ptr<gdx::Actor> {
+                return ui::images::ImageGetter::getTechIconPortrait(techName, circleSize);
+            };
+        }
+        if (!h.getNationPortrait) {
+            h.getNationPortrait = [](const models::ruleset::nation::Nation& nation,
+                                     float size) -> std::shared_ptr<gdx::Actor> {
+                return ui::images::ImageGetter::getNationPortrait(nation, size);
+            };
+        }
+        if (!h.getUnitIcon) {
+            h.getUnitIcon = [](const models::ruleset::unit::BaseUnit& unit) -> std::shared_ptr<gdx::Actor> {
+                return ui::images::ImageGetter::getUnitIcon(unit);
+            };
+        }
+        if (!h.getPromotionPortrait) {
+            h.getPromotionPortrait = [](const std::string& promotionName,
+                                        float size) -> std::shared_ptr<gdx::Actor> {
+                return ui::images::ImageGetter::getPromotionPortrait(promotionName, size);
+            };
+        }
+        if (!h.getResourcePortrait) {
+            h.getResourcePortrait = [](const std::string& resourceName,
+                                       float size) -> std::shared_ptr<gdx::Actor> {
+                return ui::images::ImageGetter::getResourcePortrait(resourceName, size);
+            };
+        }
+        civilization::NotificationIcon::setRuntimeHooks(std::move(h));
     }
     {
         auto h = civilization::PopupAlert::getRuntimeHooks();
@@ -5666,6 +6846,13 @@ void GameInfo::registerRuntimeHooks() {
                 obs.questManager.cityStateConquered(conquered, attacker);
             };
         }
+        if (!h.addCompletedTutorialTask) {
+            h.addCompletedTutorialTask = [](const std::string& tutorialTask) {
+                if (UncivGame::isCurrentInitialized()) {
+                    UncivGame::current().settings.addCompletedTutorialTask(tutorialTask);
+                }
+            };
+        }
         civilization::diplomacy::DiplomacyManager::setRuntimeHooks(std::move(h));
     }
 
@@ -5790,6 +6977,9 @@ void GameInfo::registerRuntimeHooks() {
                    const std::vector<std::string>& icons) {
                     c.addNotification(text, actions, cat, icons);
                 };
+        }
+        if (!h.getCityGreatPersonPoints) {
+            h.getCityGreatPersonPoints = [](const city::City& c) { return c.getGreatPersonPoints(); };
         }
         civilization::managers::GreatPersonManager::setRuntimeHooks(std::move(h));
     }
@@ -5950,6 +7140,18 @@ void GameInfo::registerRuntimeHooks() {
                 return c.matchesInFilter(f, &viewer);
             };
         }
+        if (!h.isCityHolyCityOf) {
+            h.isCityHolyCityOf = [](const city::City& c, std::string_view relName) {
+                return c.isHolyCityOf(relName);
+            };
+        }
+        if (!h.addUnitConstructionBonuses) {
+            h.addUnitConstructionBonuses = [](const models::ruleset::unit::BaseUnit& bu,
+                                              map::mapunit::MapUnit& unit,
+                                              const city::City& c) {
+                bu.addConstructionBonuses(unit, c.cityConstructions);
+            };
+        }
         civilization::managers::ReligionManager::setRuntimeHooks(std::move(h));
     }
 
@@ -6052,6 +7254,16 @@ void GameInfo::registerRuntimeHooks() {
                    const std::vector<std::string>& icons) {
                     c.addNotification(text, actions, cat, icons);
                 };
+        }
+        if (!h.editCityConstructionQueue) {
+            h.editCityConstructionQueue = [](city::City& c, const std::function<void(std::vector<std::string>&)>& fn) {
+                c.cityConstructions.editQueue(fn);
+            };
+        }
+        if (!h.validateCityInProgressConstructions) {
+            h.validateCityInProgressConstructions = [](city::City& c) {
+                c.cityConstructions.validateInProgressConstructions();
+            };
         }
         civilization::managers::TechManager::setRuntimeHooks(std::move(h));
     }
@@ -6242,6 +7454,17 @@ void GameInfo::registerRuntimeHooks() {
                 c.popupAlerts.push_back(alert);
             };
         }
+        if (!h.getGameSettings) {
+            h.getGameSettings = []() -> const models::metadata::GameSettings* {
+                return UncivGame::isCurrentInitialized() ? &UncivGame::current().settings
+                                                        : nullptr;
+            };
+        }
+        if (!h.startTurnForMaya) {
+            h.startTurnForMaya = [](Civilization& civ) {
+                ui::components::MayaCalendar::startTurnForMaya(civ);
+            };
+        }
         civilization::managers::TurnManager::setRuntimeHooks(std::move(h));
     }
 
@@ -6304,6 +7527,11 @@ void GameInfo::registerRuntimeHooks() {
                    const std::vector<std::string>& icons) {
                     c.addNotification(text, actions, cat, icons);
                 };
+        }
+        if (!h.getCityMajorityReligionName) {
+            h.getCityMajorityReligionName = [](const city::City& c) -> std::optional<std::string> {
+                return c.religion.getMajorityReligionName();
+            };
         }
         civilization::managers::UnitManager::setRuntimeHooks(std::move(h));
     }
@@ -6534,6 +7762,43 @@ void GameInfo::registerRuntimeHooks() {
         if (!h.getCityStateNumThreateningBarbarians) {
             h.getCityStateNumThreateningBarbarians = [](const Civ& cs) {
                 return cs.cityStateFunctions.getNumThreateningBarbarians();
+            };
+        }
+        if (!h.guiResetToWorldScreen) {
+            h.guiResetToWorldScreen = []() { GUI::resetToWorldScreen(); };
+        }
+        if (!h.guiMapSetCenterPosition) {
+            h.guiMapSetCenterPosition = [](const map::HexCoord& pos, bool selectUnit) {
+                GUI::getMap().setCenterPosition(pos, false, selectUnit);
+            };
+        }
+        if (!h.getDiplomacyState) {
+            h.getDiplomacyState = [](const civilization::diplomacy::DiplomacyManager& dm) {
+                return dm.state();
+            };
+        }
+        if (!h.getDiplomacyOtherCivName) {
+            h.getDiplomacyOtherCivName = [](const civilization::diplomacy::DiplomacyManager& dm) {
+                return dm.otherCivName;
+            };
+        }
+        if (!h.getDiplomacyStatus) {
+            h.getDiplomacyStatus = [](const civilization::diplomacy::DiplomacyManager& dm) {
+                return dm.diplomaticStatus;
+            };
+        }
+        if (!h.diplomacyGetFlag) {
+            h.diplomacyGetFlag = [](const civilization::diplomacy::DiplomacyManager& dm,
+                                    std::string_view flagName) -> int {
+                if (auto fl = civilization::diplomacy::DiplomacyFlagsUtil::safeValueOf(flagName)) {
+                    return dm.getFlag(*fl);
+                }
+                return 0;
+            };
+        }
+        if (!h.addDiplomacyInfluence) {
+            h.addDiplomacyInfluence = [](civilization::diplomacy::DiplomacyManager& dm, float amount) {
+                dm.addInfluence(amount);
             };
         }
         civilization::managers::quests::QuestManager::setRuntimeHooks(std::move(h));
@@ -7025,6 +8290,34 @@ void GameInfo::registerRuntimeHooks() {
                 return dm ? dm->getInfluence() : 0.0f;
             };
         }
+        if (!h.getCityDemandedResource) {
+            h.getCityDemandedResource = [](const city::City& c) { return c.demandedResource; };
+        }
+        if (!h.getCityHappinessSum) {
+            h.getCityHappinessSum = [](const city::City& c) -> float {
+                float sum = 0.0f;
+                for (const auto& [k, v] : c.cityStats.happinessList) {
+                    (void)k;
+                    sum += v;
+                }
+                return sum;
+            };
+        }
+        if (!h.getCityBuiltBuildingsCount) {
+            h.getCityBuiltBuildingsCount = [](const city::City& c) -> int {
+                return static_cast<int>(c.cityConstructions.builtBuildings.size());
+            };
+        }
+        if (!h.getCityBuildableBuildings) {
+            h.getCityBuildableBuildings = [](const city::City& c) {
+                return c.cityConstructions.getBuildableBuildings();
+            };
+        }
+        if (!h.getCityConstructableUnits) {
+            h.getCityConstructableUnits = [](const city::City& c) {
+                return c.cityConstructions.getConstructableUnits();
+            };
+        }
         trade::TradeEvaluation::setRuntimeHooks(std::move(h));
     }
 
@@ -7224,6 +8517,703 @@ void GameInfo::registerRuntimeHooks() {
             h.updateCivStatsForNextTurn = [](Civ& c) { c.updateStatsForNextTurn(); };
         }
         trade::TradeLogic::setRuntimeHooks(std::move(h));
+    }
+
+    // 16. Additional unassigned model hooks (GlobalUniques, ResourceSupplyList, Belief, Speed,
+    //     Policy, Victory, Nation, UnitNameGroup, Difficulty, Terrain, Promotion)
+    //     and TemporaryUnique::UniqueHooks, RulesetCache::RuntimeHooks, TradeOffer::RuntimeHooks
+    {
+        auto h = models::ruleset::unique::TemporaryUnique::getUniqueHooks();
+        if (!h.createUnique) {
+            h.createUnique = [](const std::string& text,
+                                std::optional<models::ruleset::unique::UniqueTarget> sourceObjectType,
+                                std::optional<std::string> sourceObjectName) -> std::shared_ptr<Unique> {
+                return std::make_shared<Unique>(text, sourceObjectType, std::move(sourceObjectName));
+            };
+        }
+        if (!h.extractConditionalTimedUniqueText) {
+            h.extractConditionalTimedUniqueText = [](const Unique& u) -> std::optional<std::string> {
+                const auto& mods = u.getModifiers(UniqueType::ConditionalTimedUnique);
+                if (mods.empty()) return std::nullopt;
+                return mods.front().text;
+            };
+        }
+        if (!h.getUniqueText) {
+            h.getUniqueText = [](const Unique& u) { return u.text; };
+        }
+        if (!h.getUniqueSourceObjectType) {
+            h.getUniqueSourceObjectType = [](const Unique& u) { return u.sourceObjectType; };
+        }
+        if (!h.getUniqueSourceObjectName) {
+            h.getUniqueSourceObjectName = [](const Unique& u) { return u.sourceObjectName; };
+        }
+        if (!h.getUniqueType) {
+            h.getUniqueType = [](const Unique& u) { return u.type; };
+        }
+        if (!h.conditionalsApply) {
+            h.conditionalsApply = [](const Unique& u, const GameContext& ctx) {
+                return u.conditionalsApply(ctx);
+            };
+        }
+        if (!h.getUniqueMultiplier) {
+            h.getUniqueMultiplier = [](const Unique& u, const GameContext& ctx) {
+                return u.getUniqueMultiplier(ctx);
+            };
+        }
+        if (!h.forEachMultiplied) {
+            h.forEachMultiplied = [](const Unique& u,
+                                     const GameContext& ctx,
+                                     const std::function<void(const Unique&)>& op) {
+                u.forEachMultiplied(ctx, [&](const Unique& item) {
+                    if (op) op(item);
+                });
+            };
+        }
+        if (!h.uniqueTargetToString) {
+            h.uniqueTargetToString = [](models::ruleset::unique::UniqueTarget t) -> std::string {
+                return models::ruleset::unique::UniqueTargetUtil::name(t);
+            };
+        }
+        if (!h.uniqueTargetFromString) {
+            h.uniqueTargetFromString = [](std::string_view s) -> std::optional<models::ruleset::unique::UniqueTarget> {
+                return models::ruleset::unique::UniqueTargetUtil::safeValueOf(s);
+            };
+        }
+        models::ruleset::unique::TemporaryUnique::setUniqueHooks(std::move(h));
+    }
+
+    {
+        auto h = models::ruleset::GlobalUniques::getRuntimeHooks();
+        if (!h.resolveUniqueLink) {
+            h.resolveUniqueLink = [](const models::ruleset::Ruleset& rs, const Unique& u) {
+                return resolveUniqueLinkForRuleset(rs, u);
+            };
+        }
+        models::ruleset::GlobalUniques::setRuntimeHooks(std::move(h));
+    }
+
+    {
+        auto h = models::ruleset::tile::ResourceSupplyList::getRuntimeHooks();
+        if (!h.getRulesetTileResource) {
+            h.getRulesetTileResource =
+                [](const models::ruleset::Ruleset& rs, std::string_view name)
+                -> const models::ruleset::tile::TileResource* {
+                return rs.tileResources.getPtr(std::string(name));
+            };
+        }
+        models::ruleset::tile::ResourceSupplyList::setRuntimeHooks(std::move(h));
+    }
+
+    {
+        auto h = models::ruleset::Belief::getRuntimeHooks();
+        if (!h.getGameSettings) {
+            h.getGameSettings = []() -> models::metadata::GameSettings* {
+                return UncivGame::isCurrentInitialized() ? &UncivGame::current().settings
+                                                        : nullptr;
+            };
+        }
+        if (!h.compareLocaleStrings) {
+            h.compareLocaleStrings = [](std::string_view a, std::string_view b) -> bool {
+                if (UncivGame::isCurrentInitialized()) {
+                    return GUI::getSettings().getCollatorFromLocale().compare(a, b) < 0;
+                }
+                return a < b;
+            };
+        }
+        if (!h.resolveUniqueLink) {
+            h.resolveUniqueLink =
+                [](const models::ruleset::Ruleset* rs, const Unique& u) -> std::string {
+                return rs ? resolveUniqueLinkForRuleset(*rs, u) : std::string{};
+            };
+        }
+        models::ruleset::Belief::setRuntimeHooks(std::move(h));
+    }
+
+    {
+        auto h = models::ruleset::Speed::getRuntimeHooks();
+        if (!h.resolveUniqueLink) {
+            h.resolveUniqueLink = [](const models::ruleset::Ruleset& rs, const Unique& u) {
+                return resolveUniqueLinkForRuleset(rs, u);
+            };
+        }
+        models::ruleset::Speed::setRuntimeHooks(std::move(h));
+    }
+
+    {
+        auto h = models::ruleset::Policy::getRuntimeHooks();
+        if (!h.resolveUniqueLink) {
+            h.resolveUniqueLink = [](const models::ruleset::Ruleset& rs, const Unique& u) {
+                return resolveUniqueLinkForRuleset(rs, u);
+            };
+        }
+        models::ruleset::Policy::setRuntimeHooks(std::move(h));
+    }
+
+    {
+        auto h = models::ruleset::Victory::getRuntimeHooks();
+        if (!h.resolveUniqueLink) {
+            h.resolveUniqueLink = [](const models::ruleset::Ruleset& rs, const Unique& u) {
+                return resolveUniqueLinkForRuleset(rs, u);
+            };
+        }
+        models::ruleset::Victory::setRuntimeHooks(std::move(h));
+    }
+
+    {
+        auto h = models::ruleset::nation::Nation::getRuntimeHooks();
+        if (!h.resolveUniqueLink) {
+            h.resolveUniqueLink = [](const models::ruleset::Ruleset& rs, const Unique& u) {
+                return resolveUniqueLinkForRuleset(rs, u);
+            };
+        }
+        if (!h.getUniqueBuildingLines) {
+            h.getUniqueBuildingLines = [](const models::ruleset::nation::Nation& nation,
+                                          const models::ruleset::Ruleset& rs) {
+                return buildNationUniqueBuildingLines(nation, rs);
+            };
+        }
+        if (!h.getUniqueUnitLines) {
+            h.getUniqueUnitLines = [](const models::ruleset::nation::Nation& nation,
+                                      const models::ruleset::Ruleset& rs) {
+                return buildNationUniqueUnitLines(nation, rs);
+            };
+        }
+        if (!h.getUniqueImprovementLines) {
+            h.getUniqueImprovementLines = [](const models::ruleset::nation::Nation& nation,
+                                             const models::ruleset::Ruleset& rs) {
+                return buildNationUniqueImprovementLines(nation, rs);
+            };
+        }
+        models::ruleset::nation::Nation::setRuntimeHooks(std::move(h));
+    }
+
+    {
+        auto h = models::ruleset::nation::Difficulty::getRuntimeHooks();
+        if (!h.resolveUniqueLink) {
+            h.resolveUniqueLink = [](const models::ruleset::Ruleset& rs, const Unique& u) {
+                return resolveUniqueLinkForRuleset(rs, u);
+            };
+        }
+        models::ruleset::nation::Difficulty::setRuntimeHooks(std::move(h));
+    }
+
+    {
+        auto h = models::ruleset::tile::Terrain::getRuntimeHooks();
+        if (!h.resolveUniqueLink) {
+            h.resolveUniqueLink = [](const models::ruleset::Ruleset& rs, const Unique& u) {
+                return resolveUniqueLinkForRuleset(rs, u);
+            };
+        }
+        models::ruleset::tile::Terrain::setRuntimeHooks(std::move(h));
+    }
+
+    {
+        auto h = models::ruleset::unit::Promotion::getRuntimeHooks();
+        if (!h.resolveUniqueLink) {
+            h.resolveUniqueLink = [](const models::ruleset::Ruleset& rs, const Unique& u) {
+                return resolveUniqueLinkForRuleset(rs, u);
+            };
+        }
+        models::ruleset::unit::Promotion::setRuntimeHooks(std::move(h));
+    }
+
+    {
+        auto h = models::ruleset::unit::UnitNameGroup::getRuntimeHooks();
+        if (!h.resolveUniqueLink) {
+            h.resolveUniqueLink = [](const models::ruleset::Ruleset& rs, const Unique& u) {
+                return resolveUniqueLinkForRuleset(rs, u);
+            };
+        }
+        if (!h.getGameSettings) {
+            h.getGameSettings = []() -> models::metadata::GameSettings* {
+                return UncivGame::isCurrentInitialized() ? &UncivGame::current().settings
+                                                        : nullptr;
+            };
+        }
+        if (!h.getCollatorAndLanguage) {
+            h.getCollatorAndLanguage = []() -> std::pair<models::metadata::LocaleCollator, std::string> {
+                if (UncivGame::isCurrentInitialized()) {
+                    auto& settings = UncivGame::current().settings;
+                    models::metadata::LocaleCollator coll = settings.getCollatorFromLocale();
+                    std::string lang = coll.getLocale().language;
+                    if (lang.empty() && settings.locale.has_value()) {
+                        lang = settings.locale->language;
+                    }
+                    if (lang.empty()) {
+                        lang = "en";
+                    }
+                    return {std::move(coll), std::move(lang)};
+                }
+                const models::metadata::Locale def = models::metadata::Locale::getDefault();
+                std::string lang = def.language.empty() ? std::string("en") : def.language;
+                return {models::metadata::LocaleCollator(def), std::move(lang)};
+            };
+        }
+        if (!h.getSubCategory) {
+            h.getSubCategory = [](const models::ruleset::Ruleset& rs,
+                                  const models::ruleset::unit::UnitNameGroup& group)
+                -> models::ruleset::unit::UnitNameGroupSubCategory {
+                const auto units = group.getUnits(rs);
+                if (units.empty() || units.front() == nullptr) {
+                    return models::ruleset::unit::UnitNameGroupSubCategory{2000, "Other"};
+                }
+                const auto sub = units.front()->getSubCategory(rs);
+                return models::ruleset::unit::UnitNameGroupSubCategory{sub.sortGroup, sub.label};
+            };
+        }
+        models::ruleset::unit::UnitNameGroup::setRuntimeHooks(std::move(h));
+    }
+
+    {
+        auto h = models::ruleset::RulesetCache::getRuntimeHooks();
+        if (!h.logOutput) {
+            h.logOutput = [](const std::string& line) { std::cout << line << '\n'; };
+        }
+        models::ruleset::RulesetCache::setRuntimeHooks(std::move(h));
+    }
+
+    {
+        auto h = trade::TradeOffer::getRuntimeHooks();
+        if (!h.findCityById) {
+            h.findCityById = [](std::string_view cityId)
+                -> std::optional<trade::TradeOffer::CityDisplayInfo> {
+                auto gi = UncivGame::getGameInfoOrNull();
+                if (!gi) return std::nullopt;
+                for (auto* c : gi->getCities()) {
+                    if (c != nullptr && c->id == cityId) {
+                        return trade::TradeOffer::CityDisplayInfo{c->name,
+                                                                  c->population.population};
+                    }
+                }
+                return std::nullopt;
+            };
+        }
+        trade::TradeOffer::setRuntimeHooks(std::move(h));
+    }
+
+    // 17. GameStarter, Simulation, FileChooser, Multiplayer, Storage, ChatWebSocket, ApiVersion
+    {
+        auto h = GameStarter::getRuntimeHooks();
+        if (!h.saveLastGameSetup) {
+            h.saveLastGameSetup = [](const models::metadata::GameSetupInfo& setupInfo) {
+                if (UncivGame::isCurrentInitialized()) {
+                    auto& settings = UncivGame::current().settings;
+                    settings.lastGameSetup =
+                        std::make_shared<models::metadata::GameSetupInfo>(setupInfo);
+                    settings.save();
+                }
+            };
+        }
+        GameStarter::setRuntimeHooks(std::move(h));
+    }
+
+    {
+        auto h = simulation::Simulation::getRuntimeHooks();
+        if (!h.startTimersTiming) {
+            h.startTimersTiming = []() { automation::Timers::getSingleton().startTiming(); };
+        }
+        if (!h.endTimersTiming) {
+            h.endTimersTiming = []() { automation::Timers::getSingleton().endTiming(); };
+        }
+        if (!h.printLine) {
+            h.printLine = [](const std::string& line) { std::cout << line << '\n'; };
+        }
+        simulation::Simulation::setRuntimeHooks(std::move(h));
+    }
+
+    {
+        auto h = files::FileChooser::getRuntimeHooks();
+        if (!h.showConfirmPopup) {
+            h.showConfirmPopup = [](gdx::Stage& stage,
+                                    const std::string& question,
+                                    const std::string& confirmText,
+                                    std::function<void()> restoreDefault,
+                                    std::function<void()> action,
+                                    bool force) {
+                auto popup = std::make_shared<ui::popups::ConfirmPopup>(
+                    stage, question, confirmText, false, std::move(restoreDefault),
+                    std::move(action));
+                popup->open(force);
+            };
+        }
+        if (!h.playSound) {
+            h.playSound = [](const models::UncivSound& sound) {
+                ui::audio::SoundPlayer::play(sound);
+            };
+        }
+        files::FileChooser::setRuntimeHooks(std::move(h));
+    }
+
+    {
+        auto h = multiplayer::ApiVersionUtil::getRuntimeHooks();
+        if (!h.throwNetworkException) {
+            h.throwNetworkException = [](std::exception_ptr cause) {
+                throw multiplayer::apiv2::UncivNetworkException(cause);
+            };
+        }
+        multiplayer::ApiVersionUtil::setRuntimeHooks(std::move(h));
+    }
+
+    {
+        auto h = multiplayer::Multiplayer::getRuntimeHooks();
+        if (!h.loadGame) {
+            h.loadGame = [](std::shared_ptr<GameInfo> gameInfo) {
+                if (UncivGame::isCurrentInitialized()) {
+                    UncivGame::current().loadGame(std::move(gameInfo));
+                }
+            };
+        }
+        multiplayer::Multiplayer::setRuntimeHooks(std::move(h));
+    }
+
+    {
+        auto h = multiplayer::MultiplayerFiles::getRuntimeHooks();
+        if (!h.getMultiplayerSaves) {
+            h.getMultiplayerSaves = []() -> std::vector<gdx::FileHandle> {
+                if (UncivGame::isCurrentInitialized() && UncivGame::current().files != nullptr) {
+                    return UncivGame::current().files->getMultiplayerSaves();
+                }
+                std::vector<gdx::FileHandle> saves;
+                const gdx::FileHandle folder =
+                    (UncivGame::isCurrentInitialized() &&
+                     UncivGame::current().customDataDirectory.has_value())
+                        ? gdx::Gdx::files()
+                              .absolute(*UncivGame::current().customDataDirectory)
+                              .child("MultiplayerGames")
+                        : gdx::Gdx::files().local("MultiplayerGames");
+                for (const gdx::FileHandle& file : folder.list()) {
+                    if (file.extension() != "tmp") {
+                        saves.push_back(file);
+                    }
+                }
+                return saves;
+            };
+        }
+        if (!h.deleteSave) {
+            h.deleteSave = [](const gdx::FileHandle& fileHandle) -> bool {
+                if (UncivGame::isCurrentInitialized() && UncivGame::current().files != nullptr) {
+                    return UncivGame::current().files->deleteSave(fileHandle);
+                }
+                return fileHandle.deleteFile();
+            };
+        }
+        if (!h.saveMultiplayerGamePreview) {
+            h.saveMultiplayerGamePreview =
+                [](const GameInfoPreview& preview,
+                   const std::string& saveFileName,
+                   const std::function<void(std::exception_ptr)>& onException) -> gdx::FileHandle {
+                if (UncivGame::isCurrentInitialized() && UncivGame::current().files != nullptr) {
+                    const files::UncivFiles::SaveCompletionCallback callback =
+                        onException ? onException
+                                    : files::UncivFiles::SaveCompletionCallback(
+                                          &files::UncivFiles::rethrowIfNotNull);
+                    return UncivGame::current().files->saveMultiplayerGamePreview(
+                        preview, saveFileName, callback);
+                }
+                const gdx::FileHandle file =
+                    gdx::Gdx::files().local("MultiplayerGames").child(saveFileName);
+                file.parent().mkdirs();
+                try {
+                    file.writeString(unciv::json::json().toJson(preview), false, "UTF-8");
+                    if (onException) onException(nullptr);
+                } catch (...) {
+                    if (onException) onException(std::current_exception());
+                    else throw;
+                }
+                return file;
+            };
+        }
+        multiplayer::MultiplayerFiles::setRuntimeHooks(std::move(h));
+    }
+
+    {
+        auto h = multiplayer::MultiplayerGamePreview::getRuntimeHooks();
+        if (!h.loadGamePreviewFromFile) {
+            h.loadGamePreviewFromFile = [](const gdx::FileHandle& fileHandle) -> GameInfoPreview {
+                if (UncivGame::isCurrentInitialized() && UncivGame::current().files != nullptr) {
+                    return UncivGame::current().files->loadGamePreviewFromFile(fileHandle);
+                }
+                const std::string raw = fileHandle.readString("UTF-8");
+                if (gdx::str::isBlank(raw)) {
+                    throw unciv::json::SerializationException(
+                        "The file for the game " + fileHandle.name() + " is empty");
+                }
+                const std::string decoded =
+                    multiplayer::storage::MultiplayerServer::decodeTransparently(raw);
+                if (gdx::str::isBlank(decoded)) {
+                    throw unciv::json::SerializationException(
+                        "The file for the game " + fileHandle.name() + " is empty");
+                }
+                GameInfoPreview preview = unciv::json::json().fromJson<GameInfoPreview>(decoded);
+                BackwardCompatibility::migrateCivID(preview);
+                return preview;
+            };
+        }
+        if (!h.saveMultiplayerGamePreview) {
+            h.saveMultiplayerGamePreview =
+                [](const GameInfoPreview& gamePreview, const gdx::FileHandle& fileHandle) {
+                if (UncivGame::isCurrentInitialized() && UncivGame::current().files != nullptr) {
+                    UncivGame::current().files->saveMultiplayerGamePreview(gamePreview, fileHandle);
+                    return;
+                }
+                fileHandle.writeString(unciv::json::json().toJson(gamePreview), false, "UTF-8");
+            };
+        }
+        if (!h.playSound) {
+            h.playSound = [](const models::UncivSound& sound) {
+                ui::audio::SoundPlayer::play(sound);
+            };
+        }
+        multiplayer::MultiplayerGamePreview::setRuntimeHooks(std::move(h));
+    }
+
+    {
+        auto h = multiplayer::storage::ApiV2FileStorageEmulator::getRuntimeHooks();
+        if (!h.uploadGame) {
+            h.uploadGame = [](multiplayer::apiv2::ApiV2& api,
+                              const std::string& uuid,
+                              const std::string& data) {
+                api.game.upload(utils::UUID::fromString(gdx::str::toLower(uuid)), data);
+            };
+        }
+        if (!h.getGameData) {
+            h.getGameData = [](multiplayer::apiv2::ApiV2& api,
+                               const std::string& uuid,
+                               bool cache) -> std::optional<std::string> {
+                const auto response = api.game.get(
+                    utils::UUID::fromString(gdx::str::toLower(uuid)), cache);
+                if (!response.has_value()) return std::nullopt;
+                return response->gameData;
+            };
+        }
+        if (!h.loginOnly) {
+            h.loginOnly = [](multiplayer::apiv2::ApiV2& api,
+                             const std::string& userId,
+                             const std::string& password) -> bool {
+                return api.auth.loginOnly(userId, password);
+            };
+        }
+        if (!h.setPassword) {
+            h.setPassword = [](multiplayer::apiv2::ApiV2& api,
+                               const std::string& newPassword,
+                               bool suppress) -> bool {
+                return api.account.setPassword(newPassword, std::nullopt, suppress);
+            };
+        }
+        if (!h.gameInfoFromString) {
+            h.gameInfoFromString = [](const std::string& gameData) {
+                return files::UncivFiles::gameInfoFromString(gameData);
+            };
+        }
+        if (!h.gameInfoPreviewToString) {
+            h.gameInfoPreviewToString = [](const GameInfoPreview& preview) {
+                return files::UncivFiles::gameInfoToString(preview);
+            };
+        }
+        multiplayer::storage::ApiV2FileStorageEmulator::setRuntimeHooks(std::move(h));
+    }
+
+    {
+        auto h = multiplayer::storage::MultiplayerServer::getRuntimeHooks();
+        if (!h.gameInfoToString) {
+            h.gameInfoToString = [](GameInfo& gameInfo,
+                                    std::optional<bool> forceZip,
+                                    bool updateChecksum) {
+                return files::UncivFiles::gameInfoToString(gameInfo, forceZip, updateChecksum);
+            };
+        }
+        if (!h.gameInfoPreviewToString) {
+            h.gameInfoPreviewToString = [](const GameInfoPreview& preview) {
+                return files::UncivFiles::gameInfoToString(preview);
+            };
+        }
+        if (!h.gameInfoFromStream) {
+            h.gameInfoFromStream =
+                [](const std::function<std::unique_ptr<std::istream>()>& openInput) {
+                return files::UncivFiles::gameInfoFromStream(openInput);
+            };
+        }
+        if (!h.readGameInfoPreviewFromStream) {
+            h.readGameInfoPreviewFromStream =
+                [](std::unique_ptr<std::istream> input) -> std::optional<GameInfoPreview> {
+                if (!input) return std::nullopt;
+                return files::FileConversions::readJson<GameInfoPreview>(*input);
+            };
+        }
+        if (!h.fileStorageOverride) {
+            h.fileStorageOverride =
+                [](const std::string&,
+                   const std::optional<multiplayer::storage::MultiplayerServer::HeaderMap>&)
+                -> multiplayer::storage::FileStorage* { return nullptr; };
+        }
+        multiplayer::storage::MultiplayerServer::setRuntimeHooks(std::move(h));
+    }
+
+    {
+        auto h = multiplayer::chat::ChatWebSocket::getRuntimeHooks();
+        if (!h.getServerUrl) {
+            h.getServerUrl = []() -> std::string {
+                if (UncivGame::isCurrentInitialized()) {
+                    if (auto* g = UncivGame::currentOrNull();
+                        g != nullptr && g->onlineMultiplayer != nullptr) {
+                        return g->onlineMultiplayer->multiplayerServer.getServerUrl();
+                    }
+                    return UncivGame::current().settings.multiplayer.getServer();
+                }
+                return {};
+            };
+        }
+        if (!h.getOnlineMultiplayerGameIds) {
+            h.getOnlineMultiplayerGameIds = []() -> std::vector<std::string> {
+                std::vector<std::string> ids;
+                if (UncivGame::isCurrentInitialized()) {
+                    if (auto* g = UncivGame::currentOrNull();
+                        g != nullptr && g->onlineMultiplayer != nullptr) {
+                        for (const auto& game : g->onlineMultiplayer->games()) {
+                            if (game != nullptr && game->preview.has_value() &&
+                                !game->preview->gameId.empty()) {
+                                ids.push_back(game->preview->gameId);
+                            }
+                        }
+                    }
+                }
+                return ids;
+            };
+        }
+        if (!h.openWebSocketSession) {
+            h.openWebSocketSession =
+                [](const HttpRequestBuilder& req)
+                -> std::shared_ptr<multiplayer::apiv2::ClientWebSocketSession> {
+                auto transport = multiplayer::apiv2::getRawWebSocketTransport();
+                return transport ? transport(req) : nullptr;
+            };
+        }
+        multiplayer::chat::ChatWebSocket::setRuntimeHooks(std::move(h));
+    }
+
+    // 18. UnitActionRuntimeHooks (20 unassigned fields)
+    {
+        auto h = map::mapunit::actions::getUnitActionRuntimeHooks();
+        if (!h.getRulesetObjectIconChar) {
+            h.getRulesetObjectIconChar = [](std::string_view objectName) -> std::optional<std::string> {
+                return ui::components::fonts::FontRulesetIcons::getUtf8ForRulesetObject(
+                    std::string(objectName));
+            };
+        }
+        if (!h.addCompletedTutorialTask) {
+            h.addCompletedTutorialTask = [](const std::string& tutorialTask) {
+                if (UncivGame::isCurrentInitialized()) {
+                    UncivGame::current().settings.addCompletedTutorialTask(tutorialTask);
+                }
+            };
+        }
+        if (!h.getGameInfoSpeedStatCostModifier) {
+            h.getGameInfoSpeedStatCostModifier = [](const GameInfo& gi, Stat stat) -> std::optional<float> {
+                const auto& mods = gi.speed.statCostModifiers();
+                if (const float* p = mods.getPtr(stat)) return *p;
+                return std::nullopt;
+            };
+        }
+        if (!h.civHasEverOwnedOriginalCapital) {
+            h.civHasEverOwnedOriginalCapital = [](const Civ& civ) {
+                return civ.hasEverOwnedOriginalCapital;
+            };
+        }
+        if (!h.hasCivStatToBuy) {
+            h.hasCivStatToBuy = [](const Civ& civ, Stat stat, int amount) {
+                return civ.hasStatToBuy(stat, amount);
+            };
+        }
+        if (!h.getCivCurrentTechnologyName) {
+            h.getCivCurrentTechnologyName = [](const Civ& civ) {
+                return civ.tech.currentTechnologyName();
+            };
+        }
+        if (!h.getCivScienceFromGreatScientist) {
+            h.getCivScienceFromGreatScientist = [](const Civ& civ) {
+                return civ.tech.getScienceFromGreatScientist();
+            };
+        }
+        if (!h.getCivCultureFromGreatWriter) {
+            h.getCivCultureFromGreatWriter = [](const Civ& civ) {
+                return civ.policies.getCultureFromGreatWriter();
+            };
+        }
+        if (!h.calculateCivGoldenAgeLength) {
+            h.calculateCivGoldenAgeLength = [](const Civ& civ, int unmodifiedLength) {
+                return civ.goldenAges.calculateGoldenAgeLength(unmodifiedLength);
+            };
+        }
+        if (!h.addDiplomacyInfluence) {
+            h.addDiplomacyInfluence = [](Civ& civ, const Civ& otherCiv, float amount) {
+                if (auto* dm = civ.getDiplomacyManager(otherCiv)) dm->addInfluence(amount);
+            };
+        }
+        if (!h.mayFoundReligionAtAll) {
+            h.mayFoundReligionAtAll = [](const Civ& civ) {
+                return civ.religionManager.mayFoundReligionAtAll();
+            };
+        }
+        if (!h.mayFoundReligionHere) {
+            h.mayFoundReligionHere = [](const Civ& civ, const map::tile::Tile& tile) {
+                return civ.religionManager.mayFoundReligionHere(tile);
+            };
+        }
+        if (!h.foundReligion) {
+            h.foundReligion = [](Civ& civ, map::mapunit::MapUnit& unit) {
+                civ.religionManager.foundReligion(unit);
+            };
+        }
+        if (!h.mayEnhanceReligionAtAll) {
+            h.mayEnhanceReligionAtAll = [](const Civ& civ) {
+                return civ.religionManager.mayEnhanceReligionAtAll();
+            };
+        }
+        if (!h.mayEnhanceReligionHere) {
+            h.mayEnhanceReligionHere = [](const Civ& civ, const map::tile::Tile& tile) {
+                return civ.religionManager.mayEnhanceReligionHere(tile);
+            };
+        }
+        if (!h.useProphetForEnhancingReligion) {
+            h.useProphetForEnhancingReligion = [](Civ& civ, map::mapunit::MapUnit& unit) {
+                civ.religionManager.useProphetForEnhancingReligion(unit);
+            };
+        }
+        if (!h.maySpreadReligionAtAll) {
+            h.maySpreadReligionAtAll = [](const Civ& civ, const map::mapunit::MapUnit& unit) {
+                return civ.religionManager.maySpreadReligionAtAll(unit);
+            };
+        }
+        if (!h.maySpreadReligionNow) {
+            h.maySpreadReligionNow = [](const Civ& civ, const map::mapunit::MapUnit& unit) {
+                return civ.religionManager.maySpreadReligionNow(unit);
+            };
+        }
+        if (!h.remainingFoundableReligions) {
+            h.remainingFoundableReligions = [](const Civ& civ) {
+                return civ.religionManager.remainingFoundableReligions();
+            };
+        }
+        if (!h.teleportTransportedUnitsTo) {
+            h.teleportTransportedUnitsTo = [](map::mapunit::MapUnit& unit,
+                                              map::tile::Tile& origin,
+                                              map::tile::Tile& destination) {
+                std::vector<map::mapunit::MapUnit*> payloadUnits;
+                for (map::mapunit::MapUnit* candidate : origin.getUnits()) {
+                    if (candidate != nullptr && candidate->isTransported &&
+                        candidate->owner == unit.owner && unit.isTransportTypeOf(*candidate)) {
+                        payloadUnits.push_back(candidate);
+                    }
+                }
+                for (map::mapunit::MapUnit* payload : payloadUnits) {
+                    payload->removeFromTile();
+                    payload->putInTile(destination);
+                    payload->isTransported = true;
+                    payload->mostRecentMoveType = map::mapunit::UnitMovementMemoryType::UnitTeleported;
+                }
+            };
+        }
+        map::mapunit::actions::setUnitActionRuntimeHooks(std::move(h));
     }
 }
 

@@ -224,18 +224,27 @@ constexpr float kDefaultToastDurationSeconds = 2.0f;
 // ============================================================================
 
 CrashScreen::CrashScreen(std::exception_ptr ex)
-    : exception(std::move(ex)) {
+    : screens::basescreen::BaseScreen(
+          screens::basescreen::BaseScreen::ConstructionOptions{
+              /*isGameStartScreen=*/false, /*isCrashScreen=*/true}),
+      exception(std::move(ex)) {
     initialize();
 }
 
 CrashScreen::CrashScreen(const std::exception& ex)
-    : exception(std::make_exception_ptr(std::runtime_error(
+    : screens::basescreen::BaseScreen(
+          screens::basescreen::BaseScreen::ConstructionOptions{
+              /*isGameStartScreen=*/false, /*isCrashScreen=*/true}),
+      exception(std::make_exception_ptr(std::runtime_error(
           formatCaughtExceptionSummary(ex)))) {
     initialize();
 }
 
 CrashScreen::CrashScreen(const std::string& message)
-    : exception(std::make_exception_ptr(std::runtime_error(message))) {
+    : screens::basescreen::BaseScreen(
+          screens::basescreen::BaseScreen::ConstructionOptions{
+              /*isGameStartScreen=*/false, /*isCrashScreen=*/true}),
+      exception(std::make_exception_ptr(std::runtime_error(message))) {
     initialize();
 }
 
@@ -257,23 +266,26 @@ void CrashScreen::initialize() {
         skin_->defaultFont = std::make_shared<gdx::BitmapFont>(kOriginalFontSize);
     }
 
-    // Initialize Stage with ExtendViewport matching BaseScreen's virtual height calculation.
-    float virtualHeight = 600.0f;
-    if (UncivGame::isCurrentInitialized()) {
-        virtualHeight = models::metadata::GameSettings::screenSizeGetHeight(
-            UncivGame::current().settings.screenSize);
-    }
-    if (virtualHeight <= 0.0f) {
-        virtualHeight = 600.0f;
-    }
+    // BaseScreen's constructor already built the UncivStage with ExtendViewport matching
+    // BaseScreen's virtual height calculation; only create a fallback stage if missing.
+    if (!stage) {
+        float virtualHeight = 600.0f;
+        if (UncivGame::isCurrentInitialized()) {
+            virtualHeight = models::metadata::GameSettings::screenSizeGetHeight(
+                UncivGame::current().settings.screenSize);
+        }
+        if (virtualHeight <= 0.0f) {
+            virtualHeight = 600.0f;
+        }
 
-    auto viewport = std::make_shared<gdx::ExtendViewport>(virtualHeight, virtualHeight);
-    if (gdx::Gdx::isInitialized()) {
-        const int screenW = std::max(1, gdx::Gdx::graphics().getWidth());
-        const int screenH = std::max(1, gdx::Gdx::graphics().getHeight());
-        viewport->update(screenW, screenH, true);
+        auto viewport = std::make_shared<gdx::ExtendViewport>(virtualHeight, virtualHeight);
+        if (gdx::Gdx::isInitialized()) {
+            const int screenW = std::max(1, gdx::Gdx::graphics().getWidth());
+            const int screenH = std::max(1, gdx::Gdx::graphics().getHeight());
+            viewport->update(screenW, screenH, true);
+        }
+        stage = std::make_shared<screens::basescreen::UncivStage>(std::move(viewport));
     }
-    stage_ = std::make_shared<gdx::Stage>(std::move(viewport));
 
     // Resolve last screen type before any new screen state replaces it.
     lastScreenType_ = resolveLastScreenType();
@@ -291,7 +303,7 @@ void CrashScreen::initialize() {
     }
 
     layoutTable_ = makeLayoutTable();
-    stage_->addActor(layoutTable_);
+    stage->addActor(layoutTable_);
 }
 
 // ============================================================================
@@ -472,21 +484,21 @@ std::string CrashScreen::formatReport(std::string_view message) const {
 
 std::shared_ptr<gdx::Table> CrashScreen::makeLayoutTable() {
     auto layoutTable = std::make_shared<gdx::Table>();
-    layoutTable->setWidth(stage_->getWidth());
-    layoutTable->setHeight(stage_->getHeight());
+    layoutTable->setWidth(stage->getWidth());
+    layoutTable->setHeight(stage->getHeight());
 
     layoutTable->add(makeTitleLabel())
         .padBottom(15.0f)
-        .width(stage_->getWidth())
+        .width(stage->getWidth())
         .row();
     layoutTable->add(makeErrorScroll())
-        .maxWidth(stage_->getWidth() * 0.7f)
-        .maxHeight(stage_->getHeight() * 0.5f)
-        .minHeight(stage_->getHeight() * 0.2f)
+        .maxWidth(stage->getWidth() * 0.7f)
+        .maxHeight(stage->getHeight() * 0.5f)
+        .minHeight(stage->getHeight() * 0.2f)
         .row();
     layoutTable->add(makeInstructionLabel())
         .padTop(15.0f)
-        .width(stage_->getWidth())
+        .width(stage->getWidth())
         .row();
     layoutTable->add(makeActionButtonsTable())
         .padTop(10.0f);
@@ -622,7 +634,7 @@ void CrashScreen::showToast(const std::string& message) {
         hooks.showToast(message, *this);
         return;
     }
-    if (!stage_) {
+    if (!stage) {
         return;
     }
 
@@ -637,16 +649,16 @@ void CrashScreen::showToast(const std::string& message) {
         message, Constants::defaultFontSize, gdx::Color::WHITE, gdx::Align::center, false);
     toastLabel->setWrap(true);
     toastLabel->setAlignment(gdx::Align::center);
-    toastTable->add(toastLabel).width(stage_->getWidth() * 0.5f);
+    toastTable->add(toastLabel).width(stage->getWidth() * 0.5f);
     toastTable->pack();
     toastTable->setPosition(
-        (stage_->getWidth() - toastTable->getWidth()) * 0.5f,
-        stage_->getHeight() - (toastTable->getHeight() + 20.0f));
+        (stage->getWidth() - toastTable->getWidth()) * 0.5f,
+        stage->getHeight() - (toastTable->getHeight() + 20.0f));
     toastTable->addAction(gdx::Actions::sequence({
         gdx::Actions::delay(kDefaultToastDurationSeconds),
         gdx::Actions::removeActor()
     }));
-    stage_->addActor(std::move(toastTable));
+    stage->addActor(std::move(toastTable));
 }
 
 std::shared_ptr<gdx::Label> CrashScreen::createLabel(const std::string& text,
@@ -768,52 +780,46 @@ void CrashScreen::attachOnClick(const std::shared_ptr<gdx::Actor>& actor,
 // ============================================================================
 
 bool CrashScreen::isPortrait() const {
-    if (!stage_ || !stage_->getViewport()) {
-        return false;
-    }
-    return stage_->getViewport()->getScreenHeight() > stage_->getViewport()->getScreenWidth();
+    return screens::basescreen::BaseScreen::isPortrait();
 }
 
 bool CrashScreen::isCrampedPortrait() const {
-    if (!isPortrait()) {
-        return false;
-    }
-    if (!UncivGame::isCurrentInitialized()) {
-        return false;
-    }
-    const float virtualHeight = models::metadata::GameSettings::screenSizeGetHeight(
-        UncivGame::current().settings.screenSize);
-    return virtualHeight <= 700.0f;
+    return screens::basescreen::BaseScreen::isCrampedPortrait();
 }
 
-void CrashScreen::show() {}
+void CrashScreen::show() {
+    screens::basescreen::BaseScreen::show();
+}
 
 void CrashScreen::render(float delta) {
-    if (!stage_) {
+    if (disposed_) {
         return;
     }
-    stage_->act(delta);
-    screenreader::ScreenReaderController::onRender(*stage_);
-    stage_->draw();
+    screens::basescreen::BaseScreen::render(delta);
 }
 
 void CrashScreen::resize(int width, int height) {
-    if (stage_ && stage_->getViewport()) {
-        stage_->getViewport()->update(width, height, true);
-    }
+    screens::basescreen::BaseScreen::resize(width, height);
 }
 
-void CrashScreen::pause() {}
+void CrashScreen::pause() {
+    screens::basescreen::BaseScreen::pause();
+}
 
-void CrashScreen::resume() {}
+void CrashScreen::resume() {
+    screens::basescreen::BaseScreen::resume();
+}
 
-void CrashScreen::hide() {}
+void CrashScreen::hide() {
+    screens::basescreen::BaseScreen::hide();
+}
 
 void CrashScreen::dispose() {
-    disposed_ = true;
-    if (stage_) {
-        stage_->dispose();
+    if (disposed_) {
+        return;
     }
+    disposed_ = true;
+    screens::basescreen::BaseScreen::dispose();
 }
 
 // ============================================================================

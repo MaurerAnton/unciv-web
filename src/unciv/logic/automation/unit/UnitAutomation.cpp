@@ -5,6 +5,7 @@
 #include "unciv/logic/automation/Automation.hpp"
 #include "unciv/logic/automation/Timers.hpp"
 #include "unciv/logic/automation/civilization/AutomationCache.hpp"
+#include "unciv/logic/automation/civilization/NextTurnAutomation.hpp"
 #include "unciv/logic/automation/civilization/BarbarianAutomation.hpp"
 #include "unciv/logic/automation/civilization/ThreatManager.hpp"
 #include "unciv/logic/automation/civilization/UseGoldAutomation.hpp"
@@ -513,6 +514,17 @@ void UnitAutomation::registerRuntimeHooks() {
         goldHooks.tryUpgradeUnit = &UnitAutomation::tryUpgradeUnit;
     }
     UseGoldAutomation::setRuntimeHooks(std::move(goldHooks));
+
+    // Wire UnitAutomation::RuntimeHooks::applyPromotions
+    {
+        auto unitAutomationHooks = UnitAutomation::getRuntimeHooks();
+        if (!unitAutomationHooks.applyPromotions) {
+            unitAutomationHooks.applyPromotions = [](MapUnit& unit) {
+                automation::civilization::NextTurnAutomation::applyPromotions(unit);
+            };
+        }
+        UnitAutomation::setRuntimeHooks(std::move(unitAutomationHooks));
+    }
 }
 
 // ============================================================================

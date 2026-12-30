@@ -20,6 +20,7 @@
 #include <ostream>
 #include <stdexcept>
 #include <type_traits>
+#include <typeinfo>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -2548,6 +2549,9 @@ void Ruleset::registerRuntimeHooks() {
                 return cst->originRuleset;
             }
             return {};
+        };
+        rnHooks.getObjectSimpleName = [](const stats::INamed& named) -> std::string {
+            return extractSimpleClassName(typeid(named));
         };
         setRulesetNameHooks(std::move(rnHooks));
     }
