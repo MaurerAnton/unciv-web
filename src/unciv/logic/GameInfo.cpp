@@ -9313,14 +9313,15 @@ void GameInfo::registerRuntimeHooks() {
             h.teleportTransportedUnitsTo = [](map::mapunit::MapUnit& unit,
                                               map::tile::Tile& origin,
                                               map::tile::Tile& destination) {
-                std::vector<map::mapunit::MapUnit*> payloadUnits;
-                for (map::mapunit::MapUnit* candidate : origin.getUnits()) {
+                std::vector<std::shared_ptr<map::mapunit::MapUnit>> payloadUnits;
+                for (const std::shared_ptr<map::mapunit::MapUnit>& candidate :
+                     origin.getUnitsShared()) {
                     if (candidate != nullptr && candidate->isTransported &&
                         candidate->owner == unit.owner && unit.isTransportTypeOf(*candidate)) {
                         payloadUnits.push_back(candidate);
                     }
                 }
-                for (map::mapunit::MapUnit* payload : payloadUnits) {
+                for (const std::shared_ptr<map::mapunit::MapUnit>& payload : payloadUnits) {
                     payload->removeFromTile();
                     payload->putInTile(destination);
                     payload->isTransported = true;

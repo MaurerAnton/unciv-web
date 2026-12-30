@@ -469,23 +469,29 @@ void BarbarianAutomation::resetRuntimeHooks() {
 // --- Automation Pipeline ---
 
 void BarbarianAutomation::automate() {
-    const auto units = civInfo.units.getCivUnits();
+    // Snapshot owning shared_ptrs so units destroyed in combat stay valid for !isDestroyed checks.
+    std::vector<std::shared_ptr<map::mapunit::MapUnit>> units;
+    for (map::mapunit::MapUnit* unit : civInfo.units.getCivUnits()) {
+        if (unit != nullptr) {
+            units.push_back(unit->selfSharedPtr());
+        }
+    }
 
     // Ranged go first, then melee, and then everyone else
-    for (map::mapunit::MapUnit* unit : units) {
-        if (unit != nullptr && !unit->isDestroyed && unit->hasTile() &&
+    for (const auto& unit : units) {
+        if (unit != nullptr && !unit->isDestroyed && unit->civ == &civInfo && unit->hasTile() &&
             unit->getBaseUnit().isRanged()) {
             automateUnit(*unit);
         }
     }
-    for (map::mapunit::MapUnit* unit : units) {
-        if (unit != nullptr && !unit->isDestroyed && unit->hasTile() &&
+    for (const auto& unit : units) {
+        if (unit != nullptr && !unit->isDestroyed && unit->civ == &civInfo && unit->hasTile() &&
             unit->getBaseUnit().isMelee()) {
             automateUnit(*unit);
         }
     }
-    for (map::mapunit::MapUnit* unit : units) {
-        if (unit != nullptr && !unit->isDestroyed && unit->hasTile() &&
+    for (const auto& unit : units) {
+        if (unit != nullptr && !unit->isDestroyed && unit->civ == &civInfo && unit->hasTile() &&
             !unit->getBaseUnit().isRanged() && !unit->getBaseUnit().isMelee()) {
             automateUnit(*unit);
         }

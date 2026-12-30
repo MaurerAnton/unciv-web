@@ -1173,15 +1173,21 @@ void NextTurnAutomation::automateUnits(logic::civilization::Civilization& civInf
 
     const bool isAtWar = civInfo.isAtWar();
 
-    // Snapshot unit instances present at the start of the pass; units created later must not
-    // extend this pass, while ownership and destruction are checked before each dispatch.
-    const std::vector<map::mapunit::MapUnit*> unitsAtStart = civInfo.units.getCivUnits();
+    // Snapshot owning shared_ptrs to units present at the start of the pass so units destroyed
+    // mid-turn (e.g. Settler founding a city or combat losses) remain valid objects for
+    // isStillOurUnit() checks across passes without use-after-free.
+    std::vector<std::shared_ptr<map::mapunit::MapUnit>> unitsAtStart;
+    for (auto* unit : civInfo.units.getCivUnits()) {
+        if (unit != nullptr) {
+            unitsAtStart.push_back(unit->selfSharedPtr());
+        }
+    }
 
-    const auto unitsInPriorityOrder = [&]() -> std::vector<map::mapunit::MapUnit*> {
-        std::vector<std::pair<map::mapunit::MapUnit*, int>> weighted;
+    const auto unitsInPriorityOrder = [&]() -> std::vector<std::shared_ptr<map::mapunit::MapUnit>> {
+        std::vector<std::pair<std::shared_ptr<map::mapunit::MapUnit>, int>> weighted;
         weighted.reserve(unitsAtStart.size());
-        for (auto* unit : unitsAtStart) {
-            if (unit != nullptr) {
+        for (const auto& unit : unitsAtStart) {
+            if (unit != nullptr && isStillOurUnit(*unit, civInfo)) {
                 const int priority =
                     (unit->hasTile() && unit->hasCiv()) ? getUnitPriority(*unit, isAtWar, cache) : 0;
                 weighted.emplace_back(unit, priority);
@@ -1190,16 +1196,16 @@ void NextTurnAutomation::automateUnits(logic::civilization::Civilization& civInf
         std::stable_sort(weighted.begin(),
                          weighted.end(),
                          [](const auto& a, const auto& b) { return a.second < b.second; });
-        std::vector<map::mapunit::MapUnit*> ordered;
+        std::vector<std::shared_ptr<map::mapunit::MapUnit>> ordered;
         ordered.reserve(weighted.size());
-        for (const auto& [unit, prio] : weighted) {
+        for (auto& [unit, prio] : weighted) {
             (void)prio;
-            ordered.push_back(unit);
+            ordered.push_back(std::move(unit));
         }
         return ordered;
     };
 
-    std::vector<logic::city::City*> citiesRequiringManualPlacement;
+    std::vector<std::shared_ptr<logic::city::City>> citiesRequiringManualPlacement;
     for (auto* otherCiv : civInfo.getKnownCivs()) {
         if (otherCiv == nullptr || !otherCiv->isAtWarWith(civInfo)) {
             continue;
@@ -1215,26 +1221,26 @@ void NextTurnAutomation::automateUnits(logic::civilization::Civilization& civInf
                 }
             });
             if (count > 4) {
-                citiesRequiringManualPlacement.push_back(cityPtr.get());
+                citiesRequiringManualPlacement.push_back(cityPtr);
             }
         }
     }
 
-    for (auto* unit : unitsInPriorityOrder()) {
+    for (const auto& unit : unitsInPriorityOrder()) {
         if (!isStillOurUnit(*unit, civInfo)) {
             continue;
         }
         applyPromotions(*unit);
     }
 
-    for (auto* unit : unitsInPriorityOrder()) {
+    for (const auto& unit : unitsInPriorityOrder()) {
         // Settlers must move before automateSettlerEscorting(); move spaceship parts first so
         // they are not blocked.
-        if (!unit->hasUnique(UniqueType::SpaceshipPart) &&
-            !unit->hasUnique(UniqueType::FoundCity)) {
+        if (!isStillOurUnit(*unit, civInfo)) {
             continue;
         }
-        if (!isStillOurUnit(*unit, civInfo)) {
+        if (!unit->hasUnique(UniqueType::SpaceshipPart) &&
+            !unit->hasUnique(UniqueType::FoundCity)) {
             continue;
         }
         invokeAutomateUnitMoves(*unit, cache);
@@ -1244,19 +1250,19 @@ void NextTurnAutomation::automateUnits(logic::civilization::Civilization& civInf
         automateSettlerEscorting(civInfo);
     }
 
-    for (auto* city : citiesRequiringManualPlacement) {
+    for (const auto& city : citiesRequiringManualPlacement) {
         if (city != nullptr) {
             automateCityConquer(civInfo, *city, cache);
         }
     }
 
-    for (auto* unit : unitsInPriorityOrder()) {
+    for (const auto& unit : unitsInPriorityOrder()) {
         // Spaceship parts and settlers have already moved
-        if (unit->hasUnique(UniqueType::SpaceshipPart) ||
-            unit->hasUnique(UniqueType::FoundCity)) {
+        if (!isStillOurUnit(*unit, civInfo)) {
             continue;
         }
-        if (!isStillOurUnit(*unit, civInfo)) {
+        if (unit->hasUnique(UniqueType::SpaceshipPart) ||
+            unit->hasUnique(UniqueType::FoundCity)) {
             continue;
         }
         invokeAutomateUnitMoves(*unit, cache);
@@ -1491,15 +1497,15 @@ void NextTurnAutomation::automateSettlerEscorting(logic::civilization::Civilizat
         return bestUnit;
     };
 
-    std::vector<map::mapunit::MapUnit*> settlersToAccompany;
+    std::vector<std::shared_ptr<map::mapunit::MapUnit>> settlersToAccompany;
     for (auto* unit : civInfo.units.getCivUnits()) {
         if (unit != nullptr && unit->isCivilian() && unit->hasUnique(UniqueType::FoundCity)) {
-            settlersToAccompany.push_back(unit);
+            settlersToAccompany.push_back(unit->selfSharedPtr());
         }
     }
 
-    for (auto* settler : settlersToAccompany) {
-        if (!settler->hasTile()) {
+    for (const auto& settler : settlersToAccompany) {
+        if (settler == nullptr || !isStillOurUnit(*settler, civInfo) || !settler->hasTile()) {
             continue;
         }
         map::tile::Tile& settlerTile = settler->getTile();

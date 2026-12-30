@@ -1036,9 +1036,17 @@ void TurnManager::startTurn(ui::screens::worldscreen::status::NextTurnProgress* 
             }
         }
 
-        for (MapUnit* unit : resolveCivUnits(hooks, civ)) {
-            if (unit != nullptr) {
-                UnitTurnManager(*unit).startTurn();
+        {
+            std::vector<std::shared_ptr<MapUnit>> turnUnits;
+            for (MapUnit* unit : resolveCivUnits(hooks, civ)) {
+                if (unit != nullptr) {
+                    turnUnits.push_back(unit->selfSharedPtr());
+                }
+            }
+            for (const std::shared_ptr<MapUnit>& unit : turnUnits) {
+                if (unit != nullptr && !unit->isDestroyed) {
+                    UnitTurnManager(*unit).startTurn();
+                }
             }
         }
 
@@ -1048,8 +1056,14 @@ void TurnManager::startTurn(ui::screens::worldscreen::status::NextTurnProgress* 
             if (hooks.setCivHasMovedAutomatedUnits) {
                 hooks.setCivHasMovedAutomatedUnits(civ, true);
             }
+            std::vector<std::shared_ptr<MapUnit>> autoUnits;
             for (MapUnit* unit : resolveCivUnits(hooks, civ)) {
                 if (unit != nullptr) {
+                    autoUnits.push_back(unit->selfSharedPtr());
+                }
+            }
+            for (const std::shared_ptr<MapUnit>& unit : autoUnits) {
+                if (unit != nullptr && !unit->isDestroyed) {
                     unit->doAction();
                 }
             }
@@ -1614,9 +1628,17 @@ void TurnManager::endTurn(ui::screens::worldscreen::status::NextTurnProgress* pr
             }
         }
 
-        for (MapUnit* unit : resolveCivUnits(hooks, civ)) {
-            if (unit != nullptr) {
-                UnitTurnManager(*unit).endTurn(); // Most expensive part of endTurn
+        {
+            std::vector<std::shared_ptr<MapUnit>> turnUnits;
+            for (MapUnit* unit : resolveCivUnits(hooks, civ)) {
+                if (unit != nullptr) {
+                    turnUnits.push_back(unit->selfSharedPtr());
+                }
+            }
+            for (const std::shared_ptr<MapUnit>& unit : turnUnits) {
+                if (unit != nullptr && !unit->isDestroyed) {
+                    UnitTurnManager(*unit).endTurn(); // Most expensive part of endTurn
+                }
             }
         }
 

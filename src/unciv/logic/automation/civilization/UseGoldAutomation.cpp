@@ -66,8 +66,15 @@ void UseGoldAutomation::resetRuntimeHooks() {
 // --- Entry Points ---
 
 void UseGoldAutomation::useGold(logic::civilization::Civilization& civ) {
+    // Snapshot owning shared_ptrs so unit upgrades/replacements cannot invalidate later elements.
+    std::vector<std::shared_ptr<map::mapunit::MapUnit>> units;
     for (map::mapunit::MapUnit* unit : civ.units.getCivUnits()) {
-        if (unit != nullptr && !unit->isDestroyed) {
+        if (unit != nullptr) {
+            units.push_back(unit->selfSharedPtr());
+        }
+    }
+    for (const auto& unit : units) {
+        if (unit != nullptr && !unit->isDestroyed && unit->civ == &civ) {
             invokeTryUpgradeUnit(*unit);
         }
     }

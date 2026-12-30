@@ -2590,6 +2590,9 @@ void MapUnit::takeDamage(int amount) {
 }
 
 void MapUnit::destroy(bool destroyTransportedUnit) {
+    // Keep this unit alive across removeFromTile() (which releases the tile's owning shared_ptr)
+    // until post-removal cleanup and isDestroyed flag update complete.
+    const std::shared_ptr<MapUnit> selfGuard = selfSharedPtr();
     const auto hooks = currentMapUnitHooks();
     stopEscorting();
     currentMovement = 0.0f;
@@ -2607,16 +2610,18 @@ void MapUnit::destroy(bool destroyTransportedUnit) {
         if (civ != nullptr) {
             resolveUpdateCivViewableTiles(hooks, *civ, std::nullopt);
         }
-        if (destroyTransportedUnit) {
-            // Snapshot transported units before destroying because destroy() mutates tile unit lists
-            std::vector<MapUnit*> transportedUnits;
-            for (MapUnit* u : currentTile->getUnits()) {
-                if (u != nullptr && u != this && u->isTransported && isTransportTypeOf(*u)) {
+        if (destroyTransportedUnit && currentTile != nullptr) {
+            // Snapshot owning shared_ptrs of transported units before destroying them
+            std::vector<std::shared_ptr<MapUnit>> transportedUnits;
+            for (const std::shared_ptr<MapUnit>& u : currentTile->getUnitsShared()) {
+                if (u != nullptr && u.get() != this && u->isTransported && isTransportTypeOf(*u)) {
                     transportedUnits.push_back(u);
                 }
             }
-            for (MapUnit* u : transportedUnits) {
-                u->destroy();
+            for (const std::shared_ptr<MapUnit>& u : transportedUnits) {
+                if (!u->isDestroyed) {
+                    u->destroy();
+                }
             }
         }
     }
@@ -2625,6 +2630,7 @@ void MapUnit::destroy(bool destroyTransportedUnit) {
 }
 
 void MapUnit::gift(civilization::Civilization& recipient) {
+    const std::shared_ptr<MapUnit> selfGuard = selfSharedPtr();
     const auto hooks = currentMapUnitHooks();
     stopEscorting();
     if (civ != nullptr) {
@@ -2632,15 +2638,17 @@ void MapUnit::gift(civilization::Civilization& recipient) {
         resolveUpdateCivViewableTiles(hooks, *civ, std::nullopt);
     }
     if (hasTile()) {
-        // Snapshot transported units before gifting
-        std::vector<MapUnit*> transportedUnits;
-        for (MapUnit* u : currentTile->getUnits()) {
-            if (u != nullptr && u != this && u->isTransported && isTransportTypeOf(*u)) {
+        // Snapshot owning shared_ptrs of transported units before gifting
+        std::vector<std::shared_ptr<MapUnit>> transportedUnits;
+        for (const std::shared_ptr<MapUnit>& u : currentTile->getUnitsShared()) {
+            if (u != nullptr && u.get() != this && u->isTransported && isTransportTypeOf(*u)) {
                 transportedUnits.push_back(u);
             }
         }
-        for (MapUnit* u : transportedUnits) {
-            u->gift(recipient);
+        for (const std::shared_ptr<MapUnit>& u : transportedUnits) {
+            if (!u->isDestroyed) {
+                u->gift(recipient);
+            }
         }
     }
     assignOwner(recipient);
@@ -2648,6 +2656,7 @@ void MapUnit::gift(civilization::Civilization& recipient) {
 }
 
 void MapUnit::consume() {
+    const std::shared_ptr<MapUnit> selfGuard = selfSharedPtr();
     if (civ != nullptr) {
         const auto hooks = currentMapUnitHooks();
         const GameContext civState = resolveCivState(hooks, *civ);

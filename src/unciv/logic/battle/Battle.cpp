@@ -2254,7 +2254,9 @@ bool Battle::doWithdrawFromMeleeAbility(const MapUnitCombatant& attacker,
         return false;
     }
 
-    // Withdraw success: move defender to toTile for no cost (free teleport, not moveToTile)
+    // Withdraw success: move defender to toTile for no cost (free teleport, not moveToTile).
+    // Keep defender alive across removeFromTile() -> putInTile().
+    const std::shared_ptr<MapUnit> defenderGuard = defenderUnit.selfSharedPtr();
     defenderUnit.removeFromTile();
     defenderUnit.putInTile(*toTile);
     defenderUnit.mostRecentMoveType = UnitMovementMemoryType::UnitWithdrew;

@@ -1372,6 +1372,8 @@ void UnitMovement::teleportToClosestMoveableTile() {
     }
 
     if (allowedTile != nullptr) {
+        // Hold owning shared_ptr across removeFromTile() -> putInTile() so the unit is not freed.
+        const std::shared_ptr<MapUnit> unitGuard = unit.selfSharedPtr();
         unit.removeFromTile(); // teleport away
         unit.putInTile(*allowedTile);
         // Cancel sleep, fortification, guard, or siege setup if forcibly displaced -
