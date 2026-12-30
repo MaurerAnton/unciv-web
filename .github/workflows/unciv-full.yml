@@ -84,12 +84,14 @@ jobs:
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           key: unciv-full-${{ matrix.name }}
+          max-size: 2G
 
       - name: Configure (Unix)
         if: runner.os != 'Windows'
         env:
           CC: ${{ matrix.cc }}
           CXX: ${{ matrix.cxx }}
+          CCACHE_SLOPPINESS: pch_defines,time_macros,include_file_mtime,include_file_ctime
         run: |
           cmake -G Ninja -S . -B build-full \
             -DCMAKE_BUILD_TYPE=RelWithDebInfo \
@@ -110,6 +112,8 @@ jobs:
 
       - name: Build (Unix)
         if: runner.os != 'Windows'
+        env:
+          CCACHE_SLOPPINESS: pch_defines,time_macros,include_file_mtime,include_file_ctime
         run: cmake --build build-full --parallel -- -k 0
 
       - name: Build (Windows)
