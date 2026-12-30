@@ -1179,7 +1179,9 @@ void NextTurnAutomation::automateUnits(logic::civilization::Civilization& civInf
     std::vector<std::shared_ptr<map::mapunit::MapUnit>> unitsAtStart;
     for (auto* unit : civInfo.units.getCivUnits()) {
         if (unit != nullptr) {
-            unitsAtStart.push_back(unit->selfSharedPtr());
+            auto sp = unit->weak_from_this().lock();
+            if (!sp) sp = std::shared_ptr<map::mapunit::MapUnit>(unit, [](map::mapunit::MapUnit*) {});
+            unitsAtStart.push_back(std::move(sp));
         }
     }
 
@@ -1500,7 +1502,9 @@ void NextTurnAutomation::automateSettlerEscorting(logic::civilization::Civilizat
     std::vector<std::shared_ptr<map::mapunit::MapUnit>> settlersToAccompany;
     for (auto* unit : civInfo.units.getCivUnits()) {
         if (unit != nullptr && unit->isCivilian() && unit->hasUnique(UniqueType::FoundCity)) {
-            settlersToAccompany.push_back(unit->selfSharedPtr());
+            auto sp = unit->weak_from_this().lock();
+            if (!sp) sp = std::shared_ptr<map::mapunit::MapUnit>(unit, [](map::mapunit::MapUnit*) {});
+            settlersToAccompany.push_back(std::move(sp));
         }
     }
 

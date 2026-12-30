@@ -70,7 +70,9 @@ void UseGoldAutomation::useGold(logic::civilization::Civilization& civ) {
     std::vector<std::shared_ptr<map::mapunit::MapUnit>> units;
     for (map::mapunit::MapUnit* unit : civ.units.getCivUnits()) {
         if (unit != nullptr) {
-            units.push_back(unit->selfSharedPtr());
+            auto sp = unit->weak_from_this().lock();
+            if (!sp) sp = std::shared_ptr<map::mapunit::MapUnit>(unit, [](map::mapunit::MapUnit*) {});
+            units.push_back(std::move(sp));
         }
     }
     for (const auto& unit : units) {

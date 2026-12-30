@@ -473,7 +473,9 @@ void BarbarianAutomation::automate() {
     std::vector<std::shared_ptr<map::mapunit::MapUnit>> units;
     for (map::mapunit::MapUnit* unit : civInfo.units.getCivUnits()) {
         if (unit != nullptr) {
-            units.push_back(unit->selfSharedPtr());
+            auto sp = unit->weak_from_this().lock();
+            if (!sp) sp = std::shared_ptr<map::mapunit::MapUnit>(unit, [](map::mapunit::MapUnit*) {});
+            units.push_back(std::move(sp));
         }
     }
 

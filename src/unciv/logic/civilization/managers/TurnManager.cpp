@@ -1040,7 +1040,9 @@ void TurnManager::startTurn(ui::screens::worldscreen::status::NextTurnProgress* 
             std::vector<std::shared_ptr<MapUnit>> turnUnits;
             for (MapUnit* unit : resolveCivUnits(hooks, civ)) {
                 if (unit != nullptr) {
-                    turnUnits.push_back(unit->selfSharedPtr());
+                    auto sp = unit->weak_from_this().lock();
+                    if (!sp) sp = std::shared_ptr<MapUnit>(unit, [](MapUnit*) {});
+                    turnUnits.push_back(std::move(sp));
                 }
             }
             for (const std::shared_ptr<MapUnit>& unit : turnUnits) {
@@ -1059,7 +1061,9 @@ void TurnManager::startTurn(ui::screens::worldscreen::status::NextTurnProgress* 
             std::vector<std::shared_ptr<MapUnit>> autoUnits;
             for (MapUnit* unit : resolveCivUnits(hooks, civ)) {
                 if (unit != nullptr) {
-                    autoUnits.push_back(unit->selfSharedPtr());
+                    auto sp = unit->weak_from_this().lock();
+                    if (!sp) sp = std::shared_ptr<MapUnit>(unit, [](MapUnit*) {});
+                    autoUnits.push_back(std::move(sp));
                 }
             }
             for (const std::shared_ptr<MapUnit>& unit : autoUnits) {
@@ -1632,7 +1636,9 @@ void TurnManager::endTurn(ui::screens::worldscreen::status::NextTurnProgress* pr
             std::vector<std::shared_ptr<MapUnit>> turnUnits;
             for (MapUnit* unit : resolveCivUnits(hooks, civ)) {
                 if (unit != nullptr) {
-                    turnUnits.push_back(unit->selfSharedPtr());
+                    auto sp = unit->weak_from_this().lock();
+                    if (!sp) sp = std::shared_ptr<MapUnit>(unit, [](MapUnit*) {});
+                    turnUnits.push_back(std::move(sp));
                 }
             }
             for (const std::shared_ptr<MapUnit>& unit : turnUnits) {
