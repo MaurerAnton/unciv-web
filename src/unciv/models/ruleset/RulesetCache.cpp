@@ -163,7 +163,14 @@ std::vector<std::string> RulesetCache::loadRulesets(
         const gdx::FileHandle fileHandle = getBuiltinRulesetFileHandle(base, consoleMode);
         Ruleset loaded;
         loaded.name = metadata::fullName(base);
-        loaded.load(fileHandle);
+        try {
+            loaded.load(fileHandle);
+        } catch (const std::exception& ex) {
+            std::cerr << "[RulesetCache] Failed to load built-in ruleset '" << loaded.name
+                      << "' from '" << fileHandle.path() << "': "
+                      << (ex.what() ? ex.what() : "(unknown)") << '\n';
+            throw;
+        }
         std::lock_guard<std::mutex> lock(newRulesetsMutex);
         newRulesets.insertOrAssign(loaded.name, std::move(loaded));
     };

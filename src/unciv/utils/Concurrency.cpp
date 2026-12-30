@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <chrono>
 #include <deque>
+#include <iostream>
 
 namespace unciv::utils {
 
@@ -772,6 +773,13 @@ void Concurrency::handleUncaughtThrowable(std::exception_ptr ex) {
         return;
     }
 
+    try {
+        std::rethrow_exception(ex);
+    } catch (const std::exception& e) {
+        std::cerr << "[Unciv Uncaught] " << (e.what() ? e.what() : "(unknown)") << '\n';
+    } catch (...) {
+        std::cerr << "[Unciv Uncaught] unknown non-std exception\n";
+    }
     Log::error("Uncaught throwable", ex);
 }
 
@@ -792,18 +800,40 @@ bool Concurrency::isOnGLThread() {
 void Concurrency::parallelize(const std::vector<std::function<void()>>& functions,
                               bool parallelize) {
     if (parallelize) {
-        runBlocking([&functions](CoroutineScope& scope) {
+        std::mutex exMutex;
+        std::exception_ptr firstException;
+        runBlocking([&functions, &exMutex, &firstException](CoroutineScope& scope) {
             std::vector<Job> jobs;
             jobs.reserve(functions.size());
             for (const auto& function : functions) {
-                jobs.push_back(scope.launchOnNonDaemonThreadPool([function]() {
-                    if (function) function();
-                }));
+                jobs.push_back(scope.launchOnNonDaemonThreadPool(
+                    [function, &exMutex, &firstException]() {
+                        if (!function) return;
+                        try {
+                            function();
+                        } catch (const std::exception& ex) {
+                            std::cerr << "[Concurrency::parallelize] task failed: "
+                                      << (ex.what() ? ex.what() : "(unknown)") << '\n';
+                            std::lock_guard<std::mutex> lock(exMutex);
+                            if (!firstException) {
+                                firstException = std::current_exception();
+                            }
+                        } catch (...) {
+                            std::cerr << "[Concurrency::parallelize] task failed with unknown exception\n";
+                            std::lock_guard<std::mutex> lock(exMutex);
+                            if (!firstException) {
+                                firstException = std::current_exception();
+                            }
+                        }
+                    }));
             }
             for (const auto& job : jobs) {
                 job.join();
             }
         });
+        if (firstException) {
+            std::rethrow_exception(firstException);
+        }
     } else {
         runBlocking([&functions]() {
             for (const auto& function : functions) {

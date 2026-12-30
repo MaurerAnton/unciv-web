@@ -2072,7 +2072,9 @@ void Ruleset::load(const gdx::FileHandle& folderHandle, bool printOutput) {
     }
 
     // Add objects that might not be present in base ruleset mods, but are required.
-    if (modOptions.isBaseRuleset) {
+    // Never look up Civ V - Vanilla from RulesetCache while loading Civ V - Vanilla itself.
+    if (modOptions.isBaseRuleset &&
+        name != metadata::fullName(metadata::BaseRuleset::Civ_V_Vanilla)) {
         std::optional<Ruleset> fallbackRulesetCache;
         auto getFallbackRuleset = [&]() -> const Ruleset& {
             if (!fallbackRulesetCache.has_value()) {
