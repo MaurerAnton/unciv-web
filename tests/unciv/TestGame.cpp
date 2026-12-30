@@ -91,12 +91,6 @@ TestGame::TestGame(models::metadata::BaseRuleset baseRuleset)
     gameInfo.difficulty = "Prince";
     gameInfo.gameParameters.difficulty = "Prince";
     gameInfo.gameParameters.speed = "Standard";
-    if (const auto* diff = gameInfo.ruleset.difficulties.getPtr("Prince")) {
-        gameInfo.difficultyObject = *diff;
-    }
-    if (const auto* spd = gameInfo.ruleset.speeds.getPtr("Standard")) {
-        gameInfo.speed = *spd;
-    }
 }
 
 void TestGame::makeHexagonalMap(int radius) {
