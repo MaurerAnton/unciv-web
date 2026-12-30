@@ -274,8 +274,8 @@ struct FallbackDiacriticState {
 };
 
 FallbackDiacriticState& fallbackDiacriticState() {
-    static FallbackDiacriticState state;
-    return state;
+    static auto* state = new FallbackDiacriticState();
+    return *state;
 }
 
 // Strips optional surrounding double quotes and trailing `# comment` matching
@@ -493,8 +493,8 @@ struct TranslationsGlobalState {
 };
 
 TranslationsGlobalState& globalState() {
-    static TranslationsGlobalState state;
-    return state;
+    static auto* state = new TranslationsGlobalState();
+    return *state;
 }
 
 Translations& defaultCurrentTranslations() {

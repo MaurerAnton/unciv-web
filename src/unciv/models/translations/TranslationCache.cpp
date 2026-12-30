@@ -336,8 +336,8 @@ struct TranslationCache::CacheState {
 };
 
 TranslationCache::CacheState& TranslationCache::cacheState() {
-    static CacheState state;
-    return state;
+    static auto* state = new CacheState();
+    return *state;
 }
 
 const Translations& TranslationCache::resolveTranslations() {

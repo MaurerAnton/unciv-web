@@ -49,8 +49,8 @@ struct ExtensionHooksState {
 };
 
 ExtensionHooksState& hooksState() {
-    static ExtensionHooksState state;
-    return state;
+    static auto* state = new ExtensionHooksState();
+    return *state;
 }
 
 // ============================================================================

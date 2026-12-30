@@ -595,8 +595,8 @@ private:
 };
 
 std::mutex& dispatchersMutex() {
-    static std::mutex mtx;
-    return mtx;
+    static auto* mtx = new std::mutex();
+    return *mtx;
 }
 
 std::shared_ptr<Dispatchers>& dispatchersInstance() {

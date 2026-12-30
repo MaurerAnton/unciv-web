@@ -28,13 +28,13 @@ std::thread::id getMainThreadId() {
 [[maybe_unused]] const std::thread::id kCapturedMainThreadId = getMainThreadId();
 
 std::mutex& logOutputMutex() {
-    static std::mutex mtx;
-    return mtx;
+    static auto* mtx = new std::mutex();
+    return *mtx;
 }
 
 std::mutex& logConfigMutex() {
-    static std::mutex mtx;
-    return mtx;
+    static auto* mtx = new std::mutex();
+    return *mtx;
 }
 
 std::set<std::string> splitFilterList(std::string_view csv) {

@@ -20,7 +20,7 @@ jobs:
           python3 tools/translation_audit.py --strict
           python3 - <<'PY'
           import glob, re, sys
-          cyr = re.compile(r'[А-Яа-яЁё]')
+          cyr = re.compile(r'[\u0400-\u04FF]')
           bad = []
           for pat in ["src/gdx/**/*", "src/unciv/**/*", "src/desktop/**/*", "tests/unciv/**/*", "tools/*"]:
               for p in glob.glob(pat, recursive=True):

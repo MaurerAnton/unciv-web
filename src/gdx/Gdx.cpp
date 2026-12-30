@@ -115,8 +115,8 @@ struct GdxContext {
 };
 
 GdxContext& ctx() {
-    static GdxContext instance;
-    return instance;
+    static auto* instance = new GdxContext();
+    return *instance;
 }
 } // namespace
 

@@ -31,13 +31,13 @@ namespace unciv {
 namespace {
 
 std::mutex& gameHooksMutex() {
-    static std::mutex mtx;
-    return mtx;
+    static auto* mtx = new std::mutex();
+    return *mtx;
 }
 
 UncivGame::RuntimeHooks& gameHooksSlot() {
-    static UncivGame::RuntimeHooks hooks;
-    return hooks;
+    static auto* hooks = new UncivGame::RuntimeHooks();
+    return *hooks;
 }
 
 void appendExceptionTrace(std::ostringstream& oss, const std::exception& ex, int depth) {

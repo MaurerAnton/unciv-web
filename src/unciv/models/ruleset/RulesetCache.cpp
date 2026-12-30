@@ -20,13 +20,13 @@ namespace unciv::models::ruleset {
 namespace {
 
 std::mutex& cacheHooksMutex() {
-    static std::mutex mtx;
-    return mtx;
+    static auto* mtx = new std::mutex();
+    return *mtx;
 }
 
 RulesetCache::RuntimeHooks& cacheHooksSlot() {
-    static RulesetCache::RuntimeHooks hooks;
-    return hooks;
+    static auto* hooks = new RulesetCache::RuntimeHooks();
+    return *hooks;
 }
 
 RulesetCache::RuntimeHooks currentCacheHooks() {
@@ -47,8 +47,8 @@ gdx::FileHandle resolveModsFolder(const RulesetCache::RuntimeHooks& hooks, bool 
 } // namespace
 
 RulesetCache& RulesetCache::instance() {
-    static RulesetCache cache;
-    return cache;
+    static auto* cache = new RulesetCache();
+    return *cache;
 }
 
 gdx::FileHandle RulesetCache::getBuiltinRulesetFileHandle(metadata::BaseRuleset ruleset,
