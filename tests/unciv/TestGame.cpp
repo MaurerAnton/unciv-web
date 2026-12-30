@@ -42,9 +42,10 @@ std::string locateAssetsDirectory() {
 
 void testAssert(bool condition, const char* expr, const char* file, int line) {
     if (!condition) {
-        std::cerr << "[FAIL] Assertion failed: " << expr
-                  << " at " << file << ":" << line << std::endl;
-        std::exit(1);
+        std::string msg = std::string("Assertion failed: ") + expr +
+                          " at " + file + ":" + std::to_string(line);
+        std::cerr << "[FAIL] " << msg << std::endl;
+        throw std::runtime_error(msg);
     }
 }
 
