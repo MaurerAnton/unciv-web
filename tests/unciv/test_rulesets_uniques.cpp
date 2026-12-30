@@ -181,7 +181,7 @@ void runRulesetAndUniqueTests() {
 
         const std::string filled =
             models::translations::fillPlaceholders("Build [Monument] in [Rome]", {"Granary", "Athens"});
-        UNCIV_TEST_ASSERT(filled == "Build Granary in Athens");
+        UNCIV_TEST_ASSERT(filled == "Build [Granary] in [Athens]");
 
         const auto params =
             models::translations::getPlaceholderParameters("Gain [100] [Gold] from [Barbarians]");

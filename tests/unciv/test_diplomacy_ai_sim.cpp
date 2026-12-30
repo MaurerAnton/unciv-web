@@ -139,7 +139,10 @@ void runDiplomacyAndSimulationTests() {
         setup.mapParameters->mapSize = logic::map::MapSize::Tiny();
         setup.mapParameters->seed = 1337;
 
+        std::cout << "    starting GameStarter::startNewGameShared..." << std::endl;
         auto gamePtr = logic::GameStarter::startNewGameShared(setup);
+        std::cout << "    GameStarter completed! tiles=" << gamePtr->tileMap.values().size()
+                  << ", civs=" << gamePtr->civilizations.size() << std::endl;
         UNCIV_TEST_ASSERT(gamePtr != nullptr);
         UNCIV_TEST_ASSERT(gamePtr->tileMap.values().size() > 100);
         UNCIV_TEST_ASSERT(gamePtr->getAliveMajorCivs().size() == 3);
@@ -147,6 +150,7 @@ void runDiplomacyAndSimulationTests() {
         // Advance 12 full turns of real AI decision-making (settling, building, moving, exploring, combat)
         const int targetTurns = 12;
         for (int safety = 0; safety < 200 && gamePtr->turns < targetTurns; ++safety) {
+            std::cout << "    step=" << safety << " turn=" << gamePtr->turns << std::endl;
             gamePtr->nextTurn();
         }
         UNCIV_TEST_ASSERT(gamePtr->turns >= targetTurns);

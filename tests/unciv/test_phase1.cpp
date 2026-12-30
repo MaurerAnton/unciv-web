@@ -1,6 +1,12 @@
 #include <cassert>
+#include <csignal>
+#include <cstdlib>
 #include <iostream>
 #include <memory>
+#if defined(__linux__)
+#include <execinfo.h>
+#include <unistd.h>
+#endif
 #include <stdexcept>
 #include <string>
 
@@ -168,6 +174,18 @@ void runUiAndRuntimeWiringTests() {
 } // namespace
 
 int main() {
+#if defined(__linux__)
+    auto crashHandler = [](int sig) {
+        void* frames[64];
+        const int count = backtrace(frames, 64);
+        const char msg[] = "\n=== CRASH BACKTRACE ===\n";
+        (void)write(STDERR_FILENO, msg, sizeof(msg) - 1);
+        backtrace_symbols_fd(frames, count, STDERR_FILENO);
+        _exit(128 + sig);
+    };
+    std::signal(SIGABRT, crashHandler);
+    std::signal(SIGSEGV, crashHandler);
+#endif
     int failedSuites = 0;
     auto runSuite = [&](const char* name, auto&& fn) {
         try {
@@ -184,11 +202,11 @@ int main() {
     runSuite("Phase1Foundation", []() { runPhase1FoundationTests(); });
     runSuite("RulesetsAndUniques", []() { unciv::tests::runRulesetAndUniqueTests(); });
     runSuite("MapBattleAndCity", []() { unciv::tests::runMapBattleAndCityTests(); });
-    runSuite("DiplomacyAndAiSimulation", []() { unciv::tests::runDiplomacyAndSimulationTests(); });
     runSuite("SerializationViewsAndUtilities", []() {
         unciv::tests::runSerializationViewsAndUtilityTests();
     });
     runSuite("UiAndRuntimeWiring", []() { runUiAndRuntimeWiringTests(); });
+    runSuite("DiplomacyAndAiSimulation", []() { unciv::tests::runDiplomacyAndSimulationTests(); });
 
     if (failedSuites > 0) {
         std::cerr << "=== " << failedSuites << " TEST SUITE(S) FAILED ===" << std::endl;
