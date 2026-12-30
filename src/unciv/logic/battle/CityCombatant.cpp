@@ -212,17 +212,27 @@ void resolveForEachCivMatchingUnique(
 
 } // namespace
 
-CityCombatant::CityCombatant(City& cityRef) : city(&cityRef) {
+CityCombatant::CityCombatant(City& cityRef)
+    : city(&cityRef), cityGuard_(cityRef.weak_from_this().lock()) {
     ensureBattleHooksRegisteredOnce();
 }
 
-CityCombatant::CityCombatant(City* cityPtr) : city(cityPtr) {
+CityCombatant::CityCombatant(City* cityPtr)
+    : city(cityPtr),
+      cityGuard_(cityPtr != nullptr ? cityPtr->weak_from_this().lock() : nullptr) {
     ensureBattleHooksRegisteredOnce();
 }
 
-CityCombatant::CityCombatant(const std::shared_ptr<City>& cityPtr) : city(cityPtr.get()) {
+CityCombatant::CityCombatant(const std::shared_ptr<City>& cityPtr)
+    : city(cityPtr.get()), cityGuard_(cityPtr) {
     ensureBattleHooksRegisteredOnce();
 }
+
+CityCombatant::CityCombatant(const CityCombatant&) = default;
+CityCombatant& CityCombatant::operator=(const CityCombatant&) = default;
+CityCombatant::CityCombatant(CityCombatant&&) noexcept = default;
+CityCombatant& CityCombatant::operator=(CityCombatant&&) noexcept = default;
+CityCombatant::~CityCombatant() = default;
 
 City& CityCombatant::getCity() const {
     if (city == nullptr) {

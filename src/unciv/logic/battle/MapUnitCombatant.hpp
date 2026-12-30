@@ -31,11 +31,11 @@ public:
     explicit MapUnitCombatant(map::mapunit::MapUnit* unitPtr);
     explicit MapUnitCombatant(const std::shared_ptr<map::mapunit::MapUnit>& unitPtr);
 
-    MapUnitCombatant(const MapUnitCombatant&) = default;
-    MapUnitCombatant& operator=(const MapUnitCombatant&) = default;
-    MapUnitCombatant(MapUnitCombatant&&) noexcept = default;
-    MapUnitCombatant& operator=(MapUnitCombatant&&) noexcept = default;
-    ~MapUnitCombatant() override = default;
+    MapUnitCombatant(const MapUnitCombatant&);
+    MapUnitCombatant& operator=(const MapUnitCombatant&);
+    MapUnitCombatant(MapUnitCombatant&&) noexcept;
+    MapUnitCombatant& operator=(MapUnitCombatant&&) noexcept;
+    ~MapUnitCombatant() override;
 
     map::mapunit::MapUnit& getUnit() const;
 
@@ -89,6 +89,11 @@ public:
 
     bool operator==(const MapUnitCombatant& other) const noexcept { return unit == other.unit; }
     bool operator!=(const MapUnitCombatant& other) const noexcept { return unit != other.unit; }
+
+private:
+    // Retains ownership while this combatant is live, matching Kotlin/JVM GC semantics
+    // when takeDamage()/destroy() removes the unit from its tile mid-Battle::attack.
+    std::shared_ptr<map::mapunit::MapUnit> unitGuard_;
 };
 
 std::ostream& operator<<(std::ostream& os, const MapUnitCombatant& combatant);

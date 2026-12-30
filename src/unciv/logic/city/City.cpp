@@ -1783,6 +1783,9 @@ void City::reassignPopulationDeferred() {
 }
 
 void City::destroyCity(bool overrideSafeties) {
+    // Keep this City alive until destroyCity() finishes after removeCivCity drops ownership.
+    const std::shared_ptr<City> selfGuard = weak_from_this().lock();
+
     // Original capitals and holy cities cannot be destroyed,
     // unless, of course, they are captured by a one-city-challenger.
     if (!canBeDestroyed() && !overrideSafeties) {

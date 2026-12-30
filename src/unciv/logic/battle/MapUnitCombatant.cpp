@@ -174,18 +174,26 @@ int resolveCivEmbarkDefense(const MapUnit& unit) {
 
 } // namespace
 
-MapUnitCombatant::MapUnitCombatant(MapUnit& unitRef) : unit(&unitRef) {
+MapUnitCombatant::MapUnitCombatant(MapUnit& unitRef)
+    : unit(&unitRef), unitGuard_(unitRef.selfSharedPtr()) {
     ensureBattleHooksRegisteredOnce();
 }
 
-MapUnitCombatant::MapUnitCombatant(MapUnit* unitPtr) : unit(unitPtr) {
+MapUnitCombatant::MapUnitCombatant(MapUnit* unitPtr)
+    : unit(unitPtr), unitGuard_(unitPtr != nullptr ? unitPtr->selfSharedPtr() : nullptr) {
     ensureBattleHooksRegisteredOnce();
 }
 
 MapUnitCombatant::MapUnitCombatant(const std::shared_ptr<MapUnit>& unitPtr)
-    : unit(unitPtr.get()) {
+    : unit(unitPtr.get()), unitGuard_(unitPtr) {
     ensureBattleHooksRegisteredOnce();
 }
+
+MapUnitCombatant::MapUnitCombatant(const MapUnitCombatant&) = default;
+MapUnitCombatant& MapUnitCombatant::operator=(const MapUnitCombatant&) = default;
+MapUnitCombatant::MapUnitCombatant(MapUnitCombatant&&) noexcept = default;
+MapUnitCombatant& MapUnitCombatant::operator=(MapUnitCombatant&&) noexcept = default;
+MapUnitCombatant::~MapUnitCombatant() = default;
 
 MapUnit& MapUnitCombatant::getUnit() const {
     if (unit == nullptr) {

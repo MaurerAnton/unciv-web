@@ -1556,8 +1556,9 @@ void TurnManager::endTurn(ui::screens::worldscreen::status::NextTurnProgress* pr
                 }
                 previouslyDisbanded = unitToDisband;
 
-                unitToDisband->disband();
+                const std::shared_ptr<MapUnit> unitGuard = unitToDisband->selfSharedPtr();
                 const std::string unitName = unitToDisband->shortDisplayName();
+                unitToDisband->disband();
                 resolveAddCivNotification(
                     hooks, civ,
                     "Cannot provide unit upkeep for " + unitName + " - unit has been disbanded!",
@@ -1616,6 +1617,7 @@ void TurnManager::endTurn(ui::screens::worldscreen::status::NextTurnProgress* pr
                 hooks.incrementProgressBar(*progressBar);
             }
             if (city != nullptr) {
+                const std::shared_ptr<City> cityGuard = city->weak_from_this().lock();
                 CityTurnManager(*city).endTurn();
             }
         }

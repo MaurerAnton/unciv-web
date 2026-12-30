@@ -146,6 +146,7 @@ const City& CityTurnManager::getCity() const {
 
 void CityTurnManager::startTurn() {
     City& c = getCity();
+    const std::shared_ptr<City> cityGuard = c.weak_from_this().lock();
     const auto hooks = City::getRuntimeHooks();
 
     runTimedVoid(hooks, "CityTurnManager.startTurn", [&]() {
@@ -397,6 +398,7 @@ void CityTurnManager::demandNewResource() {
 
 void CityTurnManager::endTurn() {
     City& c = getCity();
+    const std::shared_ptr<City> cityGuard = c.weak_from_this().lock();
     const auto hooks = City::getRuntimeHooks();
 
     runTimedVoid(hooks, "CityTurnManager.endTurn", [&]() {

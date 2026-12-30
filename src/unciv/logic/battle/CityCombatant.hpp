@@ -30,11 +30,11 @@ public:
     explicit CityCombatant(city::City* cityPtr);
     explicit CityCombatant(const std::shared_ptr<city::City>& cityPtr);
 
-    CityCombatant(const CityCombatant&) = default;
-    CityCombatant& operator=(const CityCombatant&) = default;
-    CityCombatant(CityCombatant&&) noexcept = default;
-    CityCombatant& operator=(CityCombatant&&) noexcept = default;
-    ~CityCombatant() override = default;
+    CityCombatant(const CityCombatant&);
+    CityCombatant& operator=(const CityCombatant&);
+    CityCombatant(CityCombatant&&) noexcept;
+    CityCombatant& operator=(CityCombatant&&) noexcept;
+    ~CityCombatant() override;
 
     city::City& getCity() const;
 
@@ -72,6 +72,10 @@ public:
         const override;
 
     std::string toString() const override;
+
+private:
+    // Retains ownership while this combatant is live (e.g. if the city is razed mid-combat).
+    std::shared_ptr<city::City> cityGuard_;
 };
 
 std::ostream& operator<<(std::ostream& os, const CityCombatant& combatant);
