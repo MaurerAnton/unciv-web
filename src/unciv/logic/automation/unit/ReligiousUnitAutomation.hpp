@@ -65,11 +65,11 @@ private:
      * and visible units available to [viewer].
      */
     static bool isProbablyProtectedByInquisitor(
-        const city::City& city,
+        const unciv::logic::city::City& city,
         const unciv::logic::civilization::Civilization& viewer,
         const std::optional<std::string>& fromReligion);
 
-    static city::City* determineBestInquisitorCityToConvert(const map::mapunit::MapUnit& unit);
+    static unciv::logic::city::City* determineBestInquisitorCityToConvert(const map::mapunit::MapUnit& unit);
 };
 
 } // namespace unciv::logic::automation::unit

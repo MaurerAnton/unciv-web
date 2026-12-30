@@ -40,7 +40,7 @@ class TestGame {
 public:
     explicit TestGame(
         models::metadata::BaseRuleset baseRuleset =
-            models::metadata::BaseRuleset::Civ_V_Gods_And_Kings);
+            models::metadata::BaseRuleset::Civ_V_GnK);
 
     logic::GameInfo gameInfo;
     models::ruleset::Ruleset& ruleset;

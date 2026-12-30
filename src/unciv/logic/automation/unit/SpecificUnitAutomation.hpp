@@ -76,7 +76,7 @@ private:
 
     /** Returns the highest remaining-work hurryable World Wonder (>= 5 turns) buildable in [city]. */
     static const models::ruleset::Building* getWonderThatWouldBenefitFromBeingSpedUp(
-        const city::City& city);
+        const unciv::logic::city::City& city);
 };
 
 } // namespace unciv::logic::automation::unit

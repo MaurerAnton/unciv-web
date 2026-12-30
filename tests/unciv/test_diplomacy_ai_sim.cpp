@@ -115,7 +115,7 @@ void runDiplomacyAndSimulationTests() {
     {
         models::metadata::GameSetupInfo setup;
         setup.gameParameters.baseRuleset =
-            models::metadata::fullName(models::metadata::BaseRuleset::Civ_V_Gods_And_Kings);
+            models::metadata::fullName(models::metadata::BaseRuleset::Civ_V_GnK);
         setup.gameParameters.difficulty = "Prince";
         setup.gameParameters.speed = "Quick";
         setup.gameParameters.numberOfCityStates = 2;
@@ -125,23 +125,23 @@ void runDiplomacyAndSimulationTests() {
         // Three full AI major civilizations to exercise complete AI turn automation
         models::metadata::Player p1;
         p1.chosenCiv = "Rome";
-        p1.playerType = logic::civilization::PlayerType::AI;
+        p1.playerType = models::metadata::PlayerType::AI;
         models::metadata::Player p2;
         p2.chosenCiv = "Greece";
-        p2.playerType = logic::civilization::PlayerType::AI;
+        p2.playerType = models::metadata::PlayerType::AI;
         models::metadata::Player p3;
         p3.chosenCiv = "Egypt";
-        p3.playerType = logic::civilization::PlayerType::AI;
+        p3.playerType = models::metadata::PlayerType::AI;
         setup.gameParameters.players = {p1, p2, p3};
 
-        setup.mapParameters.type = logic::map::MapType::pangaea;
-        setup.mapParameters.shape = logic::map::MapShape::hexagonal;
-        setup.mapParameters.mapSize = logic::map::MapSize::Tiny();
-        setup.mapParameters.seed = 1337;
+        setup.mapParameters->type = logic::map::MapType::pangaea;
+        setup.mapParameters->shape = logic::map::MapShape::hexagonal;
+        setup.mapParameters->mapSize = logic::map::MapSize::Tiny();
+        setup.mapParameters->seed = 1337;
 
         auto gamePtr = logic::GameStarter::startNewGameShared(setup);
         UNCIV_TEST_ASSERT(gamePtr != nullptr);
-        UNCIV_TEST_ASSERT(gamePtr->tileMap.values.size() > 100);
+        UNCIV_TEST_ASSERT(gamePtr->tileMap.values().size() > 100);
         UNCIV_TEST_ASSERT(gamePtr->getAliveMajorCivs().size() == 3);
 
         // Advance 12 full turns of real AI decision-making (settling, building, moving, exploring, combat)

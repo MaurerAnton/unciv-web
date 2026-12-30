@@ -27,7 +27,7 @@ void runRulesetAndUniqueTests() {
     const std::string& vanillaName =
         models::metadata::fullName(models::metadata::BaseRuleset::Civ_V_Vanilla);
     const std::string& gnkName =
-        models::metadata::fullName(models::metadata::BaseRuleset::Civ_V_Gods_And_Kings);
+        models::metadata::fullName(models::metadata::BaseRuleset::Civ_V_GnK);
 
     std::cout << "  [Rulesets 1/7] Loading real Civ V Vanilla & Gods & Kings rulesets..."
               << std::endl;
@@ -60,7 +60,7 @@ void runRulesetAndUniqueTests() {
               << std::endl;
     {
         auto vanillaValidator = models::ruleset::validation::RulesetValidator::create(*vanilla);
-        auto vanillaErrors = vanillaValidator->getErrorList(/*tryFixUnknownUniques=*/false);
+        auto vanillaErrors = vanillaValidator->getErrorList();
         if (vanillaErrors.isError()) {
             std::cerr << "Vanilla validation errors:\n" << vanillaErrors.getErrorText() << std::endl;
         }

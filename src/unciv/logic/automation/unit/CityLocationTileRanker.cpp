@@ -31,7 +31,7 @@ namespace unciv::logic::automation::unit {
 
 namespace {
 
-using city::City;
+using unciv::logic::city::City;
 using map::HexMath;
 using map::mapunit::MapUnit;
 using map::mapunit::movement::UnitMovement;

@@ -37,7 +37,7 @@ public:
      * Returns explored enemy cities prioritized by closeness to the enemy city closest
      * to [unit]'s capital (filtering out 1-HP cities for ranged units).
      */
-    static std::vector<city::City*> getEnemyCitiesByPriority(const map::mapunit::MapUnit& unit);
+    static std::vector<unciv::logic::city::City*> getEnemyCitiesByPriority(const map::mapunit::MapUnit& unit);
 
     /**
      * Advances [unit] toward [closestReachableEnemyCity] along [shortestPath], accounting for
@@ -75,7 +75,7 @@ private:
     /** Returns `true` if [ourUnitsAroundEnemyCity] cannot capture [city] within 5 turns. */
     static bool cannotTakeCitySoon(
         const std::vector<map::mapunit::MapUnit*>& ourUnitsAroundEnemyCity,
-        city::City& city);
+        unciv::logic::city::City& city);
 
     static bool headToLandingGrounds(map::tile::Tile& closestReachableEnemyCity,
                                      map::mapunit::MapUnit& unit);

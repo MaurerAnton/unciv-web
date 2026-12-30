@@ -14,6 +14,7 @@
 #include "unciv/models/stats/GameResource.hpp"
 #include "unciv/models/stats/Stat.hpp"
 #include "unciv/models/stats/Stats.hpp"
+#include "unciv/models/translations/TranslationExtensions.hpp"
 #include "unciv/models/translations/Translations.hpp"
 #include "unciv/ui/crashhandling/CrashScreen.hpp"
 #include "unciv/ui/popups/Popup.hpp"
@@ -57,20 +58,21 @@ void runPhase1FoundationTests() {
     std::cout << "[Foundation 3/6] Testing Constants and Version..." << std::endl;
     assert(std::string(Constants::settler) == "Settler");
     assert(std::string(Constants::ocean) == "Ocean");
-    Version v("4.16.1", 1042);
+    unciv::logic::Version v("4.16.1", 1042);
     assert(v.toNiceString() == "4.16.1 (Build 1042)");
 
     std::cout << "[Foundation 4/6] Testing Translations placeholder extraction and loading..."
               << std::endl;
-    auto placeholders = Translations::getPlaceholderParameters("Gain [100] [Gold] in [Rome]");
+    auto placeholders =
+        models::translations::getPlaceholderParameters("Gain [100] [Gold] in [Rome]");
     assert(placeholders.size() == 3);
     assert(placeholders[0] == "100");
     assert(placeholders[1] == "Gold");
     assert(placeholders[2] == "Rome");
-    assert(Translations::getPlaceholderText("Gain [100] [Gold]") == "Gain [] []");
+    assert(models::translations::getPlaceholderText("Gain [100] [Gold]") == "Gain [] []");
 
     Translations translations;
-    translations.tryReadTranslationForCurrentLanguage("English");
+    translations.tryReadTranslationForCurrentLanguage();
 
     std::cout << "[Foundation 5/6] Testing UncivGame and GUI lifecycle..." << std::endl;
     UncivGame game(/*isConsoleMode=*/true);
@@ -137,13 +139,19 @@ void runUiAndRuntimeWiringTests() {
     batch.resetDrawCalls();
     batch.begin();
     batch.drawRect(0.0f, 0.0f, 64.0f, 32.0f, gdx::Color::WHITE);
-    batch.drawText(nullptr, "Unciv", 4.0f, 16.0f, gdx::Color::WHITE);
+    gdx::BitmapFont testFont;
+    batch.drawText(testFont, "Unciv", 4.0f, 16.0f, gdx::Color::WHITE);
     batch.end();
     assert(batch.getDrawCalls() == 2);
 
     std::cout << "[UI/Wiring 4/4] Verifying Popup construction and lifecycle..." << std::endl;
-    BaseScreen screen(BaseScreen::ConstructionOptions{/*isGameStartScreen=*/false,
-                                                      /*isCrashScreen=*/false});
+    class HeadlessTestScreen : public BaseScreen {
+    public:
+        HeadlessTestScreen()
+            : BaseScreen(BaseScreen::ConstructionOptions{/*isGameStartScreen=*/false,
+                                                         /*isCrashScreen=*/false}) {}
+    };
+    HeadlessTestScreen screen;
     auto popup = std::make_shared<ui::popups::Popup>(screen);
     popup->addGoodSizedLabel("Parity check popup").row();
     popup->addCloseButton();

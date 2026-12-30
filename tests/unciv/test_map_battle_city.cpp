@@ -79,7 +79,7 @@ void runMapBattleAndCityTests() {
               << std::endl;
     {
         const std::string& gnkName =
-            models::metadata::fullName(models::metadata::BaseRuleset::Civ_V_Gods_And_Kings);
+            models::metadata::fullName(models::metadata::BaseRuleset::Civ_V_GnK);
         const auto* gnk = models::ruleset::RulesetCache::instance().get(gnkName);
         UNCIV_TEST_ASSERT(gnk != nullptr);
 

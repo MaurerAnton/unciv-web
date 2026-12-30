@@ -29,7 +29,7 @@ namespace unciv::logic::automation::unit {
 
 namespace {
 
-using city::City;
+using unciv::logic::city::City;
 using map::mapunit::MapUnit;
 using map::mapunit::actions::UnitActions;
 using map::mapunit::actions::UnitActionType;

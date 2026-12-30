@@ -175,7 +175,7 @@ public:
 private:
     static constexpr int MAX_WORKERS_PER_UNDEVELOPED_CITY = 4;
 
-    static city::City* closestCity(const map::mapunit::MapUnit& unit);
+    static unciv::logic::city::City* closestCity(const map::mapunit::MapUnit& unit);
 
     void fillWorkersPerCity(const map::mapunit::MapUnit& unit);
 
@@ -251,7 +251,7 @@ private:
 
     const models::ruleset::Ruleset& ruleSet_;
     std::unordered_map<const map::tile::Tile*, TileImprovementRank> tileRankings_;
-    models::Counter<city::City*> workersPerCity_;
+    models::Counter<unciv::logic::city::City*> workersPerCity_;
     mutable std::recursive_mutex workersPerCityMutex_;
 };
 

@@ -67,7 +67,7 @@ void ensureTestEnvironment() {
 
     auto& cache = models::ruleset::RulesetCache::instance();
     if (!cache.containsKey(models::metadata::fullName(models::metadata::BaseRuleset::Civ_V_Vanilla)) ||
-        !cache.containsKey(models::metadata::fullName(models::metadata::BaseRuleset::Civ_V_Gods_And_Kings))) {
+        !cache.containsKey(models::metadata::fullName(models::metadata::BaseRuleset::Civ_V_GnK))) {
         cache.loadRulesets(/*consoleMode=*/true, /*noMods=*/true);
     }
 

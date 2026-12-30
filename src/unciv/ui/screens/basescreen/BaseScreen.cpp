@@ -842,11 +842,11 @@ void BaseScreen::registerRuntimeHooks() {
             hooks.onScreenChangedInputProcessor =
                 [](const std::shared_ptr<BaseScreen>& screen)
                     -> std::shared_ptr<gdx::InputProcessor> {
-                if (!screen) {
+                if (!screen || !screen->getStagePtr()) {
                     return nullptr;
                 }
                 return screenreader::ScreenReaderController::onScreenChanged(
-                    screen->getStagePtr());
+                    screen->getStagePtr().get(), "");
             };
         }
         if (!hooks.showExitConfirmPopup) {

@@ -20,7 +20,7 @@ namespace unciv::logic::automation::unit {
 
 namespace {
 
-using city::City;
+using unciv::logic::city::City;
 using models::Spy;
 using models::SpyAction;
 using unciv::logic::civilization::Civilization;

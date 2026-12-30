@@ -47,7 +47,7 @@ void runSerializationViewsAndUtilityTests() {
         auto cloned = tg.gameInfo.clone();
         UNCIV_TEST_ASSERT(cloned.turns == 7);
         UNCIV_TEST_ASSERT(cloned.civilizations.size() == tg.gameInfo.civilizations.size());
-        UNCIV_TEST_ASSERT(cloned.tileMap.values.size() == tg.gameInfo.tileMap.values.size());
+        UNCIV_TEST_ASSERT(cloned.tileMap.values().size() == tg.gameInfo.tileMap.values().size());
 
         // Full JSON serialization -> deserialization round-trip (upstream GameSerializationTests)
         const std::string jsonText =

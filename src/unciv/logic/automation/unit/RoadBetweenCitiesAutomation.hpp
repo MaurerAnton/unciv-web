@@ -56,15 +56,15 @@ public:
     public:
         std::vector<map::tile::Tile*> tiles;
         float priority = 0.0f;
-        city::City* fromCity = nullptr;
-        city::City* toCity = nullptr;
+        unciv::logic::city::City* fromCity = nullptr;
+        unciv::logic::city::City* toCity = nullptr;
         map::tile::RoadStatus bestRoadAvailable = map::tile::RoadStatus::None;
 
         RoadPlan() = default;
         RoadPlan(std::vector<map::tile::Tile*> tilesVal,
                  float priorityVal,
-                 city::City* fromCityPtr,
-                 city::City* toCityPtr,
+                 unciv::logic::city::City* fromCityPtr,
+                 unciv::logic::city::City* toCityPtr,
                  map::tile::RoadStatus bestRoadVal);
 
         /** Lazily computes the number of tiles in [tiles] lacking [bestRoadAvailable]. */
@@ -88,9 +88,9 @@ public:
         std::function<std::optional<bool>()> isAutoPlayingAndFullAutoPlayAI;
 
         /** Mirrors `cache.getNeighboringOwnCities(city, maxDistance)`. */
-        std::function<std::vector<city::City*>(
+        std::function<std::vector<unciv::logic::city::City*>(
             automation::civilization::AutomationCache& cache,
-            const city::City& city,
+            const unciv::logic::city::City& city,
             int maxDistance)>
             getNeighboringOwnCities;
 
@@ -134,12 +134,12 @@ public:
     /**
      * Populates the road-plan cache and returns nearby cities that [unit] may try to connect.
      */
-    std::vector<city::City*> getNearbyCitiesToConnect(
+    std::vector<unciv::logic::city::City*> getNearbyCitiesToConnect(
         const map::mapunit::MapUnit& unit,
         automation::civilization::AutomationCache* cache = nullptr);
 
     /** Convenience overload accepting [cache] by reference. */
-    std::vector<city::City*> getNearbyCitiesToConnect(
+    std::vector<unciv::logic::city::City*> getNearbyCitiesToConnect(
         const map::mapunit::MapUnit& unit,
         automation::civilization::AutomationCache& cache);
 
@@ -149,12 +149,12 @@ public:
      * @return `true` if [unit] took an action toward connecting cities.
      */
     bool tryConnectingCities(map::mapunit::MapUnit& unit,
-                             const std::vector<city::City*>& candidateCities,
+                             const std::vector<unciv::logic::city::City*>& candidateCities,
                              automation::civilization::AutomationCache* cache = nullptr);
 
     /** Convenience overload accepting [cache] by reference. */
     bool tryConnectingCities(map::mapunit::MapUnit& unit,
-                             const std::vector<city::City*>& candidateCities,
+                             const std::vector<unciv::logic::city::City*>& candidateCities,
                              automation::civilization::AutomationCache& cache);
 
     // Runtime hook management
@@ -166,7 +166,7 @@ private:
     const std::vector<map::tile::Tile*>& getTilesOfConnectedCities();
 
     const std::vector<RoadPlan>& getRoadsToBuildFromCity(
-        city::City& city,
+        unciv::logic::city::City& city,
         automation::civilization::AutomationCache* cache);
 
     std::optional<RoadPlan> chooseBestPlan(std::vector<RoadPlan>& planList) const;
@@ -174,12 +174,12 @@ private:
     map::tile::RoadStatus getWorstRoadTypeInPath(
         const std::vector<map::tile::Tile*>& path) const;
 
-    std::optional<std::pair<city::City*, std::vector<map::tile::Tile*>>>
-    getRoadToConnectCityToCapital(city::City& city,
+    std::optional<std::pair<unciv::logic::city::City*, std::vector<map::tile::Tile*>>>
+    getRoadToConnectCityToCapital(unciv::logic::city::City& city,
                                   automation::civilization::AutomationCache* cache);
 
-    std::vector<city::City*> resolveNeighboringOwnCities(
-        const city::City& city,
+    std::vector<unciv::logic::city::City*> resolveNeighboringOwnCities(
+        const unciv::logic::city::City& city,
         int maxDistance,
         automation::civilization::AutomationCache* cache);
 
@@ -199,8 +199,8 @@ private:
     int cachedForTurn_ = 0;
     std::unordered_map<map::HexCoord, map::BFS> bfsCache_;
     std::optional<std::vector<map::tile::Tile*>> tilesOfConnectedCitiesCache_;
-    std::unordered_map<city::City*, std::vector<RoadPlan>> roadsToBuildByCitiesCache_;
-    std::unordered_map<const city::City*, std::vector<city::City*>> localNeighboringOwnCitiesCache_;
+    std::unordered_map<unciv::logic::city::City*, std::vector<RoadPlan>> roadsToBuildByCitiesCache_;
+    std::unordered_map<const unciv::logic::city::City*, std::vector<unciv::logic::city::City*>> localNeighboringOwnCitiesCache_;
     std::unordered_map<map::tile::Tile*, std::shared_ptr<map::pathingmap::PathingMap>>
         localRoadPathingMaps_;
 };

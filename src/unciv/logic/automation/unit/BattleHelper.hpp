@@ -49,7 +49,7 @@ private:
      * Siege units almost always attack cities.
      * Base value is 100 (melee) or 110 (ranged); typical range is around 80 to 130.
      */
-    static int getCityAttackValue(map::mapunit::MapUnit& attacker, city::City& city);
+    static int getCityAttackValue(map::mapunit::MapUnit& attacker, unciv::logic::city::City& city);
 
     /**
      * Returns a score representing [attacker]'s motivation to attack the unit on [attackTile].

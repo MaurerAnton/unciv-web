@@ -30,7 +30,7 @@ namespace {
 using battle::BattleDamage;
 using battle::CityCombatant;
 using battle::MapUnitCombatant;
-using city::City;
+using unciv::logic::city::City;
 using map::mapunit::MapUnit;
 using map::mapunit::movement::UnitMovement;
 using map::tile::Tile;

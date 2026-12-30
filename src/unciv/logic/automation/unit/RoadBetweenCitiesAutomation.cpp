@@ -27,7 +27,7 @@ namespace unciv::logic::automation::unit {
 
 namespace {
 
-using city::City;
+using unciv::logic::city::City;
 using map::BFS;
 using map::HexCoord;
 using map::HexMath;

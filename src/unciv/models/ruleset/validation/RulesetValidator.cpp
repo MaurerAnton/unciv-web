@@ -335,7 +335,7 @@ float jsonFloatField(const nlohmann::json& obj, const char* key, float fallback)
     return fallback;
 }
 
-RulesetErrorSeverity toRulesetErrorSeverity(RulesetErrorSeverity severity) noexcept {
+Ruleset::ErrorSeverity toRulesetErrorSeverity(RulesetErrorSeverity severity) noexcept {
     switch (severity) {
         case RulesetErrorSeverity::OK:
             return Ruleset::ErrorSeverity::OK;
