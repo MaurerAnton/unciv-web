@@ -3099,6 +3099,61 @@ void GameInfo::registerRuntimeHooks() {
                                                        c.cityConstructions.builtBuildings.end());
             };
         }
+        if (!h.hasTileResource) {
+            h.hasTileResource = [](const models::ruleset::Ruleset& rs, std::string_view key) {
+                return rs.tileResources.containsKey(std::string(key));
+            };
+        }
+        if (!h.getTileResourceKeys) {
+            h.getTileResourceKeys = [](const models::ruleset::Ruleset& rs) {
+                gdx::OrderedSet<std::string> out;
+                for (const auto& [k, _] : rs.tileResources) out.add(k);
+                return out;
+            };
+        }
+        if (!h.getUnitTypeKeys) {
+            h.getUnitTypeKeys = [](const models::ruleset::Ruleset& rs) {
+                gdx::OrderedSet<std::string> out;
+                for (const auto& [k, _] : rs.unitTypes) out.add(k);
+                return out;
+            };
+        }
+        if (!h.getUnitKeys) {
+            h.getUnitKeys = [](const models::ruleset::Ruleset& rs) {
+                gdx::OrderedSet<std::string> out;
+                for (const auto& [k, _] : rs.units) out.add(k);
+                return out;
+            };
+        }
+        if (!h.getRulesetBuildings) {
+            h.getRulesetBuildings = [](const models::ruleset::Ruleset& rs) {
+                std::vector<const models::ruleset::Building*> out;
+                out.reserve(rs.buildings.size());
+                for (const auto& [_, b] : rs.buildings) out.push_back(&b);
+                return out;
+            };
+        }
+        if (!h.getRulesetTechnology) {
+            h.getRulesetTechnology = [](const models::ruleset::Ruleset& rs, std::string_view techName)
+                -> const models::ruleset::tech::Technology* {
+                return rs.technologies.getPtr(std::string(techName));
+            };
+        }
+        if (!h.technologyMatchesFilter) {
+            h.technologyMatchesFilter = [](const models::ruleset::tech::Technology& t,
+                                           std::string_view filter,
+                                           const models::ruleset::unique::GameContext* state) {
+                return state ? t.matchesFilter(filter, *state) : t.matchesFilter(filter);
+            };
+        }
+        if (!h.getRulesetTileResources) {
+            h.getRulesetTileResources = [](const models::ruleset::Ruleset& rs) {
+                std::vector<const models::ruleset::tile::TileResource*> out;
+                out.reserve(rs.tileResources.size());
+                for (const auto& [_, r] : rs.tileResources) out.push_back(&r);
+                return out;
+            };
+        }
         if (!h.getTileAirUnits) {
             h.getTileAirUnits = [](const map::tile::Tile& t)
                 -> std::vector<const map::mapunit::MapUnit*> {
