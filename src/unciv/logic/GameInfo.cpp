@@ -2021,10 +2021,19 @@ void GameInfo::setTransients() {
             }
         }
         if (chosen == nullptr) {
-            throw std::runtime_error("No human player civilization found in GameInfo");
+            for (const auto& civPtr : civilizations) {
+                if (civPtr) {
+                    chosen = civPtr.get();
+                    break;
+                }
+            }
         }
-        currentPlayerCiv = chosen;
-        currentPlayer = currentPlayerCiv->civID;
+        if (chosen != nullptr) {
+            currentPlayerCiv = chosen;
+            currentPlayer = currentPlayerCiv->civID;
+        } else {
+            currentPlayerCiv = nullptr;
+        }
     } else {
         currentPlayerCiv = &getCivilization(currentPlayer);
     }
