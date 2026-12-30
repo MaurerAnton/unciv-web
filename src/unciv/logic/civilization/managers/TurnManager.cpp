@@ -1556,7 +1556,7 @@ void TurnManager::endTurn(ui::screens::worldscreen::status::NextTurnProgress* pr
                 }
                 previouslyDisbanded = unitToDisband;
 
-                const std::shared_ptr<MapUnit> unitGuard = unitToDisband->selfSharedPtr();
+                const std::shared_ptr<MapUnit> unitGuard = unitToDisband->weak_from_this().lock();
                 const std::string unitName = unitToDisband->shortDisplayName();
                 unitToDisband->disband();
                 resolveAddCivNotification(

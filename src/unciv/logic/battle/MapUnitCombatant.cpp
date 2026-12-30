@@ -175,12 +175,12 @@ int resolveCivEmbarkDefense(const MapUnit& unit) {
 } // namespace
 
 MapUnitCombatant::MapUnitCombatant(MapUnit& unitRef)
-    : unit(&unitRef), unitGuard_(unitRef.selfSharedPtr()) {
+    : unit(&unitRef), unitGuard_(unitRef.weak_from_this().lock()) {
     ensureBattleHooksRegisteredOnce();
 }
 
 MapUnitCombatant::MapUnitCombatant(MapUnit* unitPtr)
-    : unit(unitPtr), unitGuard_(unitPtr != nullptr ? unitPtr->selfSharedPtr() : nullptr) {
+    : unit(unitPtr), unitGuard_(unitPtr != nullptr ? unitPtr->weak_from_this().lock() : nullptr) {
     ensureBattleHooksRegisteredOnce();
 }
 

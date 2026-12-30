@@ -161,7 +161,7 @@ TriggerNotificationAction makeMapUnitAction(const MapUnit& unit) noexcept {
 } // namespace
 
 void UnitTurnManager::endTurn() {
-    const std::shared_ptr<MapUnit> unitGuard = unit.selfSharedPtr();
+    const std::shared_ptr<MapUnit> unitGuard = unit.weak_from_this().lock();
     const auto hooks = MapUnit::getRuntimeHooks();
 
     unit.movement.clearPathfindingCache();
@@ -279,7 +279,7 @@ void UnitTurnManager::healUnit() {
 }
 
 void UnitTurnManager::doCitadelDamage() {
-    const std::shared_ptr<MapUnit> unitGuard = unit.selfSharedPtr();
+    const std::shared_ptr<MapUnit> unitGuard = unit.weak_from_this().lock();
     if (!unit.hasTile() || unit.civ == nullptr) {
         return;
     }
@@ -371,7 +371,7 @@ void UnitTurnManager::doCitadelDamage() {
 }
 
 void UnitTurnManager::doTerrainDamage() {
-    const std::shared_ptr<MapUnit> unitGuard = unit.selfSharedPtr();
+    const std::shared_ptr<MapUnit> unitGuard = unit.weak_from_this().lock();
     if (!unit.hasTile()) {
         return;
     }
@@ -407,7 +407,7 @@ void UnitTurnManager::doTerrainDamage() {
 }
 
 void UnitTurnManager::startTurn() {
-    const std::shared_ptr<MapUnit> unitGuard = unit.selfSharedPtr();
+    const std::shared_ptr<MapUnit> unitGuard = unit.weak_from_this().lock();
     runTimed("UnitTurnManager.startTurn", [&]() {
         const auto hooks = MapUnit::getRuntimeHooks();
 
