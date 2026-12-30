@@ -91,13 +91,19 @@ TestGame::TestGame(models::metadata::BaseRuleset baseRuleset)
     gameInfo.difficulty = "Prince";
     gameInfo.gameParameters.difficulty = "Prince";
     gameInfo.gameParameters.speed = "Standard";
-    gameInfo.setTransients();
+    if (const auto* diff = gameInfo.ruleset.difficulties.getPtr("Prince")) {
+        gameInfo.difficultyObject = *diff;
+    }
+    if (const auto* spd = gameInfo.ruleset.speeds.getPtr("Standard")) {
+        gameInfo.speed = *spd;
+    }
 }
 
 void TestGame::makeHexagonalMap(int radius) {
     gameInfo.tileMap = logic::map::TileMap(radius, gameInfo.ruleset, /*worldWrap=*/false);
     gameInfo.tileMap.gameInfo = &gameInfo;
     gameInfo.tileMap.setTransients(gameInfo.ruleset);
+    gameInfo.setTransients();
 }
 
 logic::map::tile::Tile& TestGame::getTile(const logic::map::HexCoord& position) {
@@ -174,7 +180,9 @@ logic::civilization::Civilization& TestGame::addCiv(
     if (gameInfo.currentPlayer.empty() || isPlayer) {
         gameInfo.currentPlayer = civ->civID;
     }
-    gameInfo.setTransients();
+    if (!gameInfo.tileMap.values().empty()) {
+        gameInfo.setTransients();
+    }
     return *civ;
 }
 
