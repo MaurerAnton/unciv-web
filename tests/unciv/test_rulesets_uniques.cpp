@@ -67,7 +67,7 @@ void runRulesetAndUniqueTests() {
         UNCIV_TEST_ASSERT(!vanillaErrors.isError());
 
         auto gnkValidator = models::ruleset::validation::RulesetValidator::create(*gnk);
-        auto gnkErrors = gnkValidator->getErrorList(/*tryFixUnknownUniques=*/false);
+        auto gnkErrors = gnkValidator->getErrorList();
         if (gnkErrors.isError()) {
             std::cerr << "G&K validation errors:\n" << gnkErrors.getErrorText() << std::endl;
         }
@@ -111,7 +111,10 @@ void runRulesetAndUniqueTests() {
         civ.gold = 250;
         tg.gameInfo.turns = 12;
 
-        models::ruleset::unique::GameContext ctx(civ, &city);
+        models::ruleset::unique::GameContext::Params ctxParams;
+        ctxParams.civInfo = &civ;
+        ctxParams.city = &city;
+        models::ruleset::unique::GameContext ctx(ctxParams);
         UNCIV_TEST_ASSERT(models::ruleset::unique::CountablesUtil::getCountableAmount("Cities", ctx) == 1);
         UNCIV_TEST_ASSERT(models::ruleset::unique::CountablesUtil::getCountableAmount("Units", ctx) == 2);
         UNCIV_TEST_ASSERT(models::ruleset::unique::CountablesUtil::getCountableAmount("Gold", ctx) == 250);

@@ -92,12 +92,12 @@ void runMapBattleAndCityTests() {
         pangaeaParams.seed = 42;
 
         auto map = generator.generateMap(pangaeaParams);
-        UNCIV_TEST_ASSERT(map.values.size() > 100);
+        UNCIV_TEST_ASSERT(map.values().size() > 100);
 
         int landCount = 0;
         int waterCount = 0;
         int resourceCount = 0;
-        for (const auto* tile : map.values) {
+        for (const auto& tile : map.values()) {
             UNCIV_TEST_ASSERT(tile != nullptr);
             if (tile->isLand) ++landCount;
             if (tile->isWater) ++waterCount;

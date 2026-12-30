@@ -6339,7 +6339,7 @@ void GameInfo::registerRuntimeHooks() {
         }
         if (!h.openDiplomacyScreen) {
             h.openDiplomacyScreen = [](ui::screens::worldscreen::WorldScreen& ws,
-                                       Civilization& otherCiv,
+                                       civilization::Civilization& otherCiv,
                                        bool showTrade) {
                 if (!ws.selectedGameView || !ws.selectedCiv) return;
                 auto civView = ws.selectedGameView->getCivView(*ws.selectedCiv);
@@ -7461,7 +7461,7 @@ void GameInfo::registerRuntimeHooks() {
             };
         }
         if (!h.startTurnForMaya) {
-            h.startTurnForMaya = [](Civilization& civ) {
+            h.startTurnForMaya = [](civilization::Civilization& civ) {
                 ui::components::MayaCalendar::startTurnForMaya(civ);
             };
         }

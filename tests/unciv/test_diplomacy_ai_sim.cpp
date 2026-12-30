@@ -89,7 +89,7 @@ void runDiplomacyAndSimulationTests() {
         const std::size_t before = civ.espionageManager.spyList.size();
         auto& spy = civ.espionageManager.addSpy();
         UNCIV_TEST_ASSERT(civ.espionageManager.spyList.size() == before + 1);
-        UNCIV_TEST_ASSERT(!spy.name.empty());
+        UNCIV_TEST_ASSERT(!spy.name().empty());
     }
 
     std::cout << "  [Diplomacy/AI 4/5] TechManager & PolicyManager progression..." << std::endl;
@@ -105,8 +105,8 @@ void runDiplomacyAndSimulationTests() {
 
         civ.policies.freePolicies += 1;
         const auto* tradition = tg.ruleset.policies.getPtr("Tradition");
-        UNCIV_TEST_ASSERT(tradition != nullptr);
-        civ.policies.adopt(*tradition, /*branchCompletion=*/false);
+        UNCIV_TEST_ASSERT(tradition != nullptr && *tradition != nullptr);
+        civ.policies.adopt(**tradition, /*branchCompletion=*/false);
         UNCIV_TEST_ASSERT(civ.policies.isAdopted("Tradition"));
     }
 
