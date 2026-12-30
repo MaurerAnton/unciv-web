@@ -4,7 +4,7 @@
 #include <string>
 
 namespace unciv::screenreader {
-class ScreenReaderNode;
+struct ScreenReaderNode;
 } // namespace unciv::screenreader
 
 namespace unciv::utils {

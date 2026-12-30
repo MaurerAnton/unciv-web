@@ -430,11 +430,11 @@ gdx::FileHandle UncivFiles::pathToFileHandle(const std::string& path) const {
 }
 
 std::vector<gdx::FileHandle> UncivFiles::getMultiplayerSaves() const {
-    return getSaves(MULTIPLAYER_FILES_FOLDER);
+    return getSaves(std::string(MULTIPLAYER_FILES_FOLDER));
 }
 
 std::vector<gdx::FileHandle> UncivFiles::getSaves(bool autoSaves) const {
-    std::vector<gdx::FileHandle> saves = getSaves(SAVE_FILES_FOLDER);
+    std::vector<gdx::FileHandle> saves = getSaves(std::string(SAVE_FILES_FOLDER));
     if (autoSaves) {
         return saves;
     }

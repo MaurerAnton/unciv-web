@@ -21,12 +21,12 @@
 #include "unciv/ui/screens/basescreen/BaseScreen.hpp"
 #include "unciv/utils/Log.hpp"
 
-namespace unciv::testing {
+namespace unciv::tests {
 void runRulesetAndUniqueTests();
 void runMapBattleAndCityTests();
 void runDiplomacyAndSimulationTests();
 void runSerializationViewsAndUtilityTests();
-} // namespace unciv::testing
+} // namespace unciv::tests
 
 namespace {
 
@@ -170,10 +170,10 @@ void runUiAndRuntimeWiringTests() {
 int main() {
     try {
         runPhase1FoundationTests();
-        unciv::testing::runRulesetAndUniqueTests();
-        unciv::testing::runMapBattleAndCityTests();
-        unciv::testing::runDiplomacyAndSimulationTests();
-        unciv::testing::runSerializationViewsAndUtilityTests();
+        unciv::tests::runRulesetAndUniqueTests();
+        unciv::tests::runMapBattleAndCityTests();
+        unciv::tests::runDiplomacyAndSimulationTests();
+        unciv::tests::runSerializationViewsAndUtilityTests();
         runUiAndRuntimeWiringTests();
     } catch (const std::exception& ex) {
         std::cerr << "UNCAUGHT TEST EXCEPTION: " << ex.what() << std::endl;
