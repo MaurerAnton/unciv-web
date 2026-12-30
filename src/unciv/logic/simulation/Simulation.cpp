@@ -206,6 +206,7 @@ void Simulation::start() {
             gameInfo->simulateUntilWin = true;
 
             for (int turn : statTurns_) {
+                gameInfo->simulateUntilWin = true;
                 gameInfo->simulateMaxTurns = turn;
                 gameInfo->nextTurn();
                 step.update(*gameInfo);
@@ -218,6 +219,7 @@ void Simulation::start() {
             step.update(*gameInfo);
 
             if (!step.victoryType.has_value()) {
+                gameInfo->simulateUntilWin = true;
                 gameInfo->simulateMaxTurns = maxTurns_;
                 gameInfo->nextTurn();
                 step.update(*gameInfo);

@@ -122,6 +122,7 @@ jobs:
         run: cmake --build build-full --config RelWithDebInfo --parallel
 
       - name: Run full C++20 unit tests and desktop CLI smoke check
+        timeout-minutes: 5
         shell: bash
         run: |
           if [ -f build-full/src/unciv/unciv_full_tests ]; then

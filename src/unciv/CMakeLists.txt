@@ -18,7 +18,7 @@ target_include_directories(unciv_full_common INTERFACE
 
 if(MSVC)
     target_compile_options(unciv_full_common INTERFACE
-        /utf-8 /bigobj /W3 /wd4244 /wd4267 /wd4305 /wd4996
+        /MP /utf-8 /bigobj /W3 /wd4244 /wd4267 /wd4305 /wd4996
     )
     target_compile_definitions(unciv_full_common INTERFACE
         NOMINMAX _CRT_SECURE_NO_WARNINGS

@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "unciv/Constants.hpp"
 #include "unciv/logic/GameStarter.hpp"
 #include "unciv/logic/city/City.hpp"
 #include "unciv/logic/city/CityConstructions.hpp"
@@ -122,7 +123,8 @@ void runDiplomacyAndSimulationTests() {
         setup.gameParameters.noBarbarians = false;
         setup.gameParameters.players.clear();
 
-        // Three full AI major civilizations to exercise complete AI turn automation
+        // Three full AI major civilizations plus a Human Spectator (matching upstream ConsoleLauncher)
+        // so GameInfo::nextTurn() stops cleanly after each full round of AI turns.
         models::metadata::Player p1;
         p1.chosenCiv = "Rome";
         p1.playerType = models::metadata::PlayerType::AI;
@@ -132,7 +134,10 @@ void runDiplomacyAndSimulationTests() {
         models::metadata::Player p3;
         p3.chosenCiv = "Egypt";
         p3.playerType = models::metadata::PlayerType::AI;
-        setup.gameParameters.players = {p1, p2, p3};
+        models::metadata::Player spectator;
+        spectator.chosenCiv = Constants::spectator;
+        spectator.playerType = models::metadata::PlayerType::Human;
+        setup.gameParameters.players = {p1, p2, p3, spectator};
 
         setup.mapParameters->type = logic::map::MapType::pangaea;
         setup.mapParameters->shape = logic::map::MapShape::hexagonal;
