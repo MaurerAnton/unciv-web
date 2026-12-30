@@ -3109,6 +3109,53 @@ void GameInfo::registerRuntimeHooks() {
                 return out;
             };
         }
+        if (!h.getCityStatReserve) {
+            h.getCityStatReserve = [](const city::City& c, Stat stat) {
+                return c.getStatReserve(stat);
+            };
+        }
+        if (!h.getCityAvailableResourceAmount) {
+            h.getCityAvailableResourceAmount = [](const city::City& c, std::string_view resName) {
+                return c.getAvailableResourceAmount(std::string(resName));
+            };
+        }
+        if (!h.getCityBuiltBuildings) {
+            h.getCityBuiltBuildings = [](const city::City& c) {
+                return c.cityConstructions.getBuiltBuildings();
+            };
+        }
+        if (!h.getCityPopulationFilterAmount) {
+            h.getCityPopulationFilterAmount = [](const city::City& c, std::string_view filter) {
+                return c.population.getPopulationFilterAmount(filter);
+            };
+        }
+        if (!h.getCityWorkedTiles) {
+            h.getCityWorkedTiles = [](const city::City& c) {
+                const auto tiles = c.getWorkedTiles();
+                return std::vector<const map::tile::Tile*>(tiles.begin(), tiles.end());
+            };
+        }
+        if (!h.getCityTiles) {
+            h.getCityTiles = [](const city::City& c) {
+                const auto tiles = c.getTiles();
+                return std::vector<const map::tile::Tile*>(tiles.begin(), tiles.end());
+            };
+        }
+        if (!h.unitMatchesFilter) {
+            h.unitMatchesFilter = [](const map::mapunit::MapUnit& u, std::string_view filter) {
+                return u.matchesFilter(filter);
+            };
+        }
+        if (!h.isUnitTransported) {
+            h.isUnitTransported = [](const map::mapunit::MapUnit& u) {
+                return u.isTransported;
+            };
+        }
+        if (!h.getUnitTile) {
+            h.getUnitTile = [](const map::mapunit::MapUnit& u) -> const map::tile::Tile* {
+                return u.currentTile;
+            };
+        }
         models::ruleset::unique::CountablesUtil::setRuntimeHooks(std::move(h));
     }
 

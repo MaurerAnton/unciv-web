@@ -168,15 +168,30 @@ void runUiAndRuntimeWiringTests() {
 } // namespace
 
 int main() {
-    try {
-        runPhase1FoundationTests();
-        unciv::tests::runRulesetAndUniqueTests();
-        unciv::tests::runMapBattleAndCityTests();
-        unciv::tests::runDiplomacyAndSimulationTests();
+    int failedSuites = 0;
+    auto runSuite = [&](const char* name, auto&& fn) {
+        try {
+            fn();
+        } catch (const std::exception& ex) {
+            std::cerr << "[SUITE FAILED] " << name << ": " << ex.what() << std::endl;
+            ++failedSuites;
+        } catch (...) {
+            std::cerr << "[SUITE FAILED] " << name << ": unknown exception" << std::endl;
+            ++failedSuites;
+        }
+    };
+
+    runSuite("Phase1Foundation", []() { runPhase1FoundationTests(); });
+    runSuite("RulesetsAndUniques", []() { unciv::tests::runRulesetAndUniqueTests(); });
+    runSuite("MapBattleAndCity", []() { unciv::tests::runMapBattleAndCityTests(); });
+    runSuite("DiplomacyAndAiSimulation", []() { unciv::tests::runDiplomacyAndSimulationTests(); });
+    runSuite("SerializationViewsAndUtilities", []() {
         unciv::tests::runSerializationViewsAndUtilityTests();
-        runUiAndRuntimeWiringTests();
-    } catch (const std::exception& ex) {
-        std::cerr << "UNCAUGHT TEST EXCEPTION: " << ex.what() << std::endl;
+    });
+    runSuite("UiAndRuntimeWiring", []() { runUiAndRuntimeWiringTests(); });
+
+    if (failedSuites > 0) {
+        std::cerr << "=== " << failedSuites << " TEST SUITE(S) FAILED ===" << std::endl;
         return 1;
     }
     std::cout << "=== ALL UNCIV FULL C++20 PARITY TEST SUITES PASSED ===" << std::endl;
