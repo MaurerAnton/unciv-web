@@ -23,13 +23,13 @@ namespace {
 // ============================================================================
 
 std::mutex& countablesHooksMutex() {
-    static std::mutex mtx;
-    return mtx;
+    static auto* mtx = new std::mutex();
+    return *mtx;
 }
 
 CountablesUtil::RuntimeHooks& countablesHooksSlot() {
-    static CountablesUtil::RuntimeHooks hooks;
-    return hooks;
+    static auto* hooks = new CountablesUtil::RuntimeHooks();
+    return *hooks;
 }
 
 CountablesUtil::RuntimeHooks currentCountablesHooks() {
@@ -64,8 +64,8 @@ struct CountablesCaches {
 };
 
 CountablesCaches& countablesCaches() {
-    static CountablesCaches caches;
-    return caches;
+    static auto* caches = new CountablesCaches();
+    return *caches;
 }
 
 // ============================================================================

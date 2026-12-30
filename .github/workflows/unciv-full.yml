@@ -121,26 +121,29 @@ jobs:
         shell: pwsh
         run: cmake --build build-full --config RelWithDebInfo --parallel
 
-      - name: Run full C++20 unit tests and desktop CLI smoke check
+      - name: Run full C++20 unit tests and desktop CLI smoke check (Unix)
+        if: runner.os != 'Windows'
         timeout-minutes: 5
         shell: bash
         run: |
-          if [ -f build-full/src/unciv/unciv_full_tests ]; then
-            ./build-full/src/unciv/unciv_full_tests
-          elif [ -f build-full/src/unciv/RelWithDebInfo/unciv_full_tests.exe ]; then
-            ./build-full/src/unciv/RelWithDebInfo/unciv_full_tests.exe
-          else
-            echo "unciv_full_tests binary not found" >&2
-            exit 1
-          fi
-          if [ -f build-full/src/unciv/unciv_desktop ]; then
-            ./build-full/src/unciv/unciv_desktop --version
-          elif [ -f build-full/src/unciv/RelWithDebInfo/unciv_desktop.exe ]; then
-            ./build-full/src/unciv/RelWithDebInfo/unciv_desktop.exe --version
-          else
-            echo "unciv_desktop binary not found" >&2
-            exit 1
-          fi
+          ./build-full/src/unciv/unciv_full_tests
+          ./build-full/src/unciv/unciv_desktop --version
+
+      - name: Run full C++20 unit tests and desktop CLI smoke check (Windows)
+        if: runner.os == 'Windows'
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          & .\build-full\src\unciv\RelWithDebInfo\unciv_full_tests.exe
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error ("unciv_full_tests.exe failed with exit code {0} (0x{1:X8})" -f $LASTEXITCODE, ([uint32]($LASTEXITCODE -band 0xFFFFFFFF)))
+            exit $LASTEXITCODE
+          }
+          & .\build-full\src\unciv\RelWithDebInfo\unciv_desktop.exe --version
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error ("unciv_desktop.exe failed with exit code {0} (0x{1:X8})" -f $LASTEXITCODE, ([uint32]($LASTEXITCODE -band 0xFFFFFFFF)))
+            exit $LASTEXITCODE
+          }
 
   build-wasm:
     runs-on: ubuntu-latest

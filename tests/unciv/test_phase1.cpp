@@ -6,6 +6,12 @@
 #if defined(__linux__)
 #include <execinfo.h>
 #include <unistd.h>
+#elif defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <cstdio>
+#include <windows.h>
 #endif
 #include <stdexcept>
 #include <string>
@@ -185,6 +191,19 @@ int main() {
     };
     std::signal(SIGABRT, crashHandler);
     std::signal(SIGSEGV, crashHandler);
+#elif defined(_WIN32)
+    SetUnhandledExceptionFilter([](EXCEPTION_POINTERS* ep) -> LONG {
+        const unsigned long code =
+            (ep && ep->ExceptionRecord) ? ep->ExceptionRecord->ExceptionCode : 0UL;
+        void* addr =
+            (ep && ep->ExceptionRecord) ? ep->ExceptionRecord->ExceptionAddress : nullptr;
+        std::fprintf(stderr,
+                     "\n=== UNHANDLED WINDOWS EXCEPTION 0x%08lX at %p ===\n",
+                     code,
+                     addr);
+        std::fflush(stderr);
+        return EXCEPTION_EXECUTE_HANDLER;
+    });
 #endif
     int failedSuites = 0;
     auto runSuite = [&](const char* name, auto&& fn) {

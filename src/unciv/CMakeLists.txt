@@ -18,7 +18,7 @@ target_include_directories(unciv_full_common INTERFACE
 
 if(MSVC)
     target_compile_options(unciv_full_common INTERFACE
-        /MP /utf-8 /bigobj /W3 /wd4244 /wd4267 /wd4305 /wd4996
+        /MP /utf-8 /bigobj /W3 /wd4244 /wd4250 /wd4267 /wd4305 /wd4996
     )
     target_compile_definitions(unciv_full_common INTERFACE
         NOMINMAX _CRT_SECURE_NO_WARNINGS
@@ -89,6 +89,9 @@ file(GLOB_RECURSE UNCIV_DESKTOP_SOURCES CONFIGURE_DEPENDS
 if(UNCIV_DESKTOP_SOURCES AND TARGET unciv_core_full)
     add_executable(unciv_desktop ${UNCIV_DESKTOP_SOURCES})
     target_link_libraries(unciv_desktop PRIVATE unciv_core_full)
+    if(MSVC)
+        target_link_options(unciv_desktop PRIVATE /STACK:16777216)
+    endif()
     if(EMSCRIPTEN)
         set_target_properties(unciv_desktop PROPERTIES SUFFIX ".html")
     endif()
@@ -101,7 +104,9 @@ file(GLOB_RECURSE UNCIV_FULL_TEST_SOURCES CONFIGURE_DEPENDS
 if(UNCIV_FULL_TEST_SOURCES AND TARGET unciv_core_full)
     add_executable(unciv_full_tests ${UNCIV_FULL_TEST_SOURCES})
     target_link_libraries(unciv_full_tests PRIVATE unciv_core_full)
-    if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
+    if(MSVC)
+        target_link_options(unciv_full_tests PRIVATE /STACK:16777216)
+    elseif(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
         target_link_options(unciv_full_tests PRIVATE -rdynamic)
     endif()
     enable_testing()
