@@ -2148,6 +2148,9 @@ void TileMap::setTransients(const models::ruleset::Ruleset* rulesetPtr,
                             bool setUnitCivTransients) {
     if (rulesetPtr != nullptr) {
         ruleset = rulesetPtr;
+        // Rebind to a fresh terrain unique cache so re-transienting with a replaced Ruleset
+        // never serves stale entries or mutates a sibling clone's shared cache.
+        tileUniqueMapCache = TerrainUniqueMapCache{};
     }
     if (ruleset == nullptr) {
         throw std::logic_error("TileMap.setTransients called without ruleset");

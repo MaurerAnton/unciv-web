@@ -696,8 +696,8 @@ Tile::Tile(const Tile& other)
       baseTerrainObject_(other.baseTerrainObject_),
       cachedTerrainData_(other.cachedTerrainData_ ? other.cachedTerrainData_
                                                   : TerrainListData::emptyPtr()),
-      tileResourceCache_(other.tileResourceCache_),
-      tileImprovementCache_(other.tileImprovementCache_),
+      tileResourceCache_(nullptr),
+      tileImprovementCache_(nullptr),
       isAdjacentToRiver_(other.isAdjacentToRiver_),
       isAdjacentToRiverKnown_(other.isAdjacentToRiverKnown_) {
     if (stateThisTile.tile == &other) {
@@ -758,8 +758,8 @@ Tile& Tile::operator=(const Tile& other) {
         other.cachedTerrainData_ ? other.cachedTerrainData_ : TerrainListData::emptyPtr();
     neighborsCache_.reset();
     isAdjacentToCoastCache_.reset();
-    tileResourceCache_ = other.tileResourceCache_;
-    tileImprovementCache_ = other.tileImprovementCache_;
+    tileResourceCache_ = nullptr;
+    tileImprovementCache_ = nullptr;
     isAdjacentToRiver_ = other.isAdjacentToRiver_;
     isAdjacentToRiverKnown_ = other.isAdjacentToRiverKnown_;
     stats.invalidateCache();
@@ -812,8 +812,8 @@ Tile::Tile(Tile&& other) noexcept
       baseTerrainObject_(other.baseTerrainObject_),
       cachedTerrainData_(other.cachedTerrainData_ ? std::move(other.cachedTerrainData_)
                                                   : TerrainListData::emptyPtr()),
-      tileResourceCache_(other.tileResourceCache_),
-      tileImprovementCache_(other.tileImprovementCache_),
+      tileResourceCache_(nullptr),
+      tileImprovementCache_(nullptr),
       isAdjacentToRiver_(other.isAdjacentToRiver_),
       isAdjacentToRiverKnown_(other.isAdjacentToRiverKnown_) {
     if (stateThisTile.tile == &other) {
@@ -876,8 +876,8 @@ Tile& Tile::operator=(Tile&& other) noexcept {
     other.cachedTerrainData_ = TerrainListData::emptyPtr();
     neighborsCache_.reset();
     isAdjacentToCoastCache_.reset();
-    tileResourceCache_ = other.tileResourceCache_;
-    tileImprovementCache_ = other.tileImprovementCache_;
+    tileResourceCache_ = nullptr;
+    tileImprovementCache_ = nullptr;
     isAdjacentToRiver_ = other.isAdjacentToRiver_;
     isAdjacentToRiverKnown_ = other.isAdjacentToRiverKnown_;
     stats.invalidateCache();
@@ -1028,8 +1028,10 @@ Tile Tile::clone(bool addUnits) const {
     toReturn.continent_ = continent_;
     toReturn.exploredBy_ = exploredBy_;
     toReturn.history = history.clone();
-    // Preserve transient resource cache for performance
-    toReturn.tileResourceCache_ = tileResourceCache_;
+    // Clear transient ruleset pointer caches so cloned tiles re-resolve lazily
+    // against their current ruleset without risking dangling pointers after re-transienting.
+    toReturn.tileResourceCache_ = nullptr;
+    toReturn.tileImprovementCache_ = nullptr;
     return toReturn;
 }
 
@@ -2107,6 +2109,12 @@ void Tile::setTransients() {
 }
 
 void Tile::setTerrainTransients() {
+    // Invalidate cached raw pointers derived from ruleset / tileMap before rebuilding transients,
+    // because ruleset may have been replaced or cloned since the previous setTransients() call.
+    tileResourceCache_ = nullptr;
+    tileImprovementCache_ = nullptr;
+    neighborsCache_.reset();
+    isAdjacentToCoastCache_.reset();
     if (ruleset == nullptr || !ruleset->terrains.contains(baseTerrain)) {
         throw std::runtime_error("Terrain " + baseTerrain + " does not exist in ruleset!");
     }

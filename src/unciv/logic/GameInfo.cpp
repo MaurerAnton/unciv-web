@@ -1927,6 +1927,7 @@ void GameInfo::setTransients() {
         }
     }
 
+    difficultyObject_ = nullptr;
     ruleset = cache.getComplexRuleset(gameParameters);
 
     // Report missing mods early

@@ -2313,6 +2313,7 @@ bool MapUnit::isNuclearWeapon() const {
 
 void MapUnit::setTransients(const Ruleset& ruleset) {
     rulesetHint_ = &ruleset;
+    originalOwningCivCache_ = nullptr;
     promotions.setTransients(*this);
     baseUnit = ruleset.units.getPtr(name);
     if (baseUnit == nullptr) {

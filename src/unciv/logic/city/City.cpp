@@ -1689,6 +1689,7 @@ void City::setTransients(civilization::Civilization& civInfo) {
     ensureCityRuntimeHooksOnce();
     const auto hooks = currentCityHooks();
     civ = &civInfo;
+    foundingCivObjectCache_ = nullptr;
     if (id == NO_ID) {
         id = pseudoRandomId(civInfo);
     }

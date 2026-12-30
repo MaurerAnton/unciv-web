@@ -1968,9 +1968,11 @@ void Civilization::setTransients() {
         victoryManager.civInfo = this;
         cityStateTypeCache_ = nullptr;
         allyCivCache_ = nullptr;
+        workerAutomationCache_.reset();
 
         for (auto& [key, dm] : diplomacy) {
             dm.civInfo = this;
+            dm.invalidateTransientCaches();
             dm.updateHasOpenBorders();
         }
 
